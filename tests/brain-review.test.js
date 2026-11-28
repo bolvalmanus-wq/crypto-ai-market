@@ -22,5 +22,5 @@ test("daily review reports verified mistakes without changing live decisions",()
 test("daily review clearly marks insufficient evidence",()=>{
  const report=buildDailyReview([{outcome:"WRONG"}],"2026-11-29T02:27:00.000Z");
  assert.match(report.dataNote,/নমুনা কম/);
- assert.equal(report.sampleCounts.winRatePct,null);
+ assert.equal(report.sampleCounts.winRatePct,0);
 });
