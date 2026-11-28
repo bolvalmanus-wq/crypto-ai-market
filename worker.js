@@ -1710,6 +1710,7 @@ export default {
           const snapshot = await env.ANALYSIS_KV.get("latest:" + symbol, "json") || {};
           const retryFrames = [
             { timeframe: "30m", candles: buildThirtyMinuteCandles(marketDataBySymbol[symbol]), interval: INTERVALS["30m"] },
+            { timeframe: "1h", candles: (marketDataBySymbol[symbol].candles?.["1h"] || []).filter(c => c && c.confirmed === true && Number.isFinite(c.time)).sort((a,b) => a.time - b.time), interval: INTERVALS["1h"] },
             { timeframe: "4h", candles: buildFourHourCandles(marketDataBySymbol[symbol]), interval: INTERVALS["4h"] }
           ];
           for (const frame of retryFrames) {
