@@ -1335,18 +1335,33 @@ export default {
       const model=await env.ANALYSIS_KV.get("brain:model:v1","json");
       let ledger={total:0,matured:0,pending:0,correct:0,wrong:0,neutral:0,missingFeatures:0,
         scans:0,directionalCandidates:0,noTradeScans:0,scanErrors:0};
+      const directionalAudit={long:0,short:0,noTrade:0,bySymbol:{},byTimeframe:{},byStrategy:{},sampleWindowDays:30,
+        interpretation:"দিকের ভারসাম্য পর্যবেক্ষণ; LONG/SHORT সংখ্যা সমান করানো হবে না"};
+      const auditBucket=(map,key)=>{const k=String(key||"UNKNOWN");if(!map[k])map[k]={long:0,short:0,noTrade:0};return map[k];};
       try{
         let scanCursor;
         do{
           const scanPage=await env.ANALYSIS_KV.list({prefix:"v2scan:",limit:1000,...(scanCursor?{cursor:scanCursor}:{})});
           ledger.scans+=scanPage.keys.length;
           for(const item of scanPage.keys){
-            const direction=item.metadata?.candidateDirection;
+            const meta=item.metadata||{};
+            const direction=meta.candidateDirection;
+            const symbol=auditBucket(directionalAudit.bySymbol,meta.symbol);
+            const timeframe=auditBucket(directionalAudit.byTimeframe,meta.timeframe);
+            const strategy=auditBucket(directionalAudit.byStrategy,meta.selectedStrategy);
+            const key=direction==="LONG"?"long":direction==="SHORT"?"short":"noTrade";
+            directionalAudit[key]++;
+            symbol[key]++;timeframe[key]++;strategy[key]++;
             if(direction==="LONG"||direction==="SHORT")ledger.directionalCandidates++;
             else ledger.noTradeScans++;
           }
           scanCursor=scanPage.list_complete?undefined:scanPage.cursor;
         }while(scanCursor);
+        const directionalTotal=directionalAudit.long+directionalAudit.short;
+        directionalAudit.longPct=directionalTotal?Number((directionalAudit.long/directionalTotal*100).toFixed(1)):null;
+        directionalAudit.shortPct=directionalTotal?Number((directionalAudit.short/directionalTotal*100).toFixed(1)):null;
+        directionalAudit.status=directionalTotal<20?"INSUFFICIENT_DIRECTIONAL_SAMPLES":
+          Math.max(directionalAudit.long,directionalAudit.short)/directionalTotal>=0.85?"DIRECTIONAL_IMBALANCE_REVIEW":"DIRECTIONAL_MIX_OBSERVED";
         let cursor;
         do{
           const page=await env.ANALYSIS_KV.list({prefix:"v2paper:",limit:1000,...(cursor?{cursor}:{})});
@@ -1360,7 +1375,7 @@ export default {
       }catch(error){ledger.error=String(error);}
       const latestDiagnostic=await env.ANALYSIS_KV.get("brain:last-diagnostic-scan","json");
       if(!scanDiagnostics.attempted&&latestDiagnostic?.results)scanDiagnostics={attempted:false,results:latestDiagnostic.results,errors:latestDiagnostic.results.filter(x=>!x.ok),lastAttemptAt:latestDiagnostic.startedAt};
-      return Response.json({status,modelAvailable:!!model,modelTrainedAt:model?.trainedAt||null,modelSamples:model?.samples||0,mode:"SHADOW_ONLY",liveDecisionImpact:false,scanDiagnostics,ledger},{headers:{"Cache-Control":"no-store"}});
+      return Response.json({status,modelAvailable:!!model,modelTrainedAt:model?.trainedAt||null,modelSamples:model?.samples||0,mode:"SHADOW_ONLY",liveDecisionImpact:false,scanDiagnostics,ledger,directionalAudit},{headers:{"Cache-Control":"no-store"}});
     }
     if (request.method === "GET" && url.pathname === "/health") {
       return Response.json({
