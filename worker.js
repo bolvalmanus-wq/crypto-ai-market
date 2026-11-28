@@ -1701,6 +1701,32 @@ export default {
       if (minute % 30 === 0) tasks.push({symbol,timeframe:"30m"});
       if (minute === 0) tasks.push({symbol,timeframe:"1h"});
       if (minute === 0 && scheduledDate.getUTCHours() % 4 === 0) tasks.push({symbol,timeframe:"4h"});
+
+      // Catch up missed 30m/4h runs after a transient exchange, CPU, or KV failure.
+      // Every five minutes, compare the newest confirmed candle with the stored result.
+      // Re-run only the timeframe whose closed-candle result is missing or behind.
+      if (minute % 5 === 0 && !marketDataBySymbol[symbol]?.__fetchError) {
+        try {
+          const snapshot = await env.ANALYSIS_KV.get("latest:" + symbol, "json") || {};
+          const retryFrames = [
+            { timeframe: "30m", candles: buildThirtyMinuteCandles(marketDataBySymbol[symbol]), interval: INTERVALS["30m"] },
+            { timeframe: "4h", candles: buildFourHourCandles(marketDataBySymbol[symbol]), interval: INTERVALS["4h"] }
+          ];
+          for (const frame of retryFrames) {
+            const confirmed = frame.candles.filter(c => c && c.confirmed === true && Number.isFinite(c.time));
+            const newest = confirmed[confirmed.length - 1];
+            if (!newest) continue;
+            const expectedClose = newest.time + frame.interval;
+            const savedClose = Date.parse(snapshot?.[frame.timeframe]?.candleCloseTime || "");
+            const alreadyQueued = tasks.some(task => task.symbol === symbol && task.timeframe === frame.timeframe);
+            if ((!Number.isFinite(savedClose) || savedClose < expectedClose - 5000) && !alreadyQueued) {
+              tasks.push({ symbol, timeframe: frame.timeframe, retry: true });
+            }
+          }
+        } catch (error) {
+          console.error("Timeframe catch-up check failed", { symbol, error: String(error) });
+        }
+      }
     }
     // The market feed is shared; keep CPU-heavy analysis work bounded.
     const outcomes = new Array(tasks.length);
