@@ -1377,13 +1377,39 @@ export default {
       if(!scanDiagnostics.attempted&&latestDiagnostic?.results)scanDiagnostics={attempted:false,results:latestDiagnostic.results,errors:latestDiagnostic.results.filter(x=>!x.ok),lastAttemptAt:latestDiagnostic.startedAt};
       return Response.json({status,modelAvailable:!!model,modelTrainedAt:model?.trainedAt||null,modelSamples:model?.samples||0,mode:"SHADOW_ONLY",liveDecisionImpact:false,scanDiagnostics,ledger,directionalAudit},{headers:{"Cache-Control":"no-store"}});
     }
+    if (request.method === "GET" && url.pathname === "/scheduler/heartbeat") {
+      if (!env.ANALYSIS_KV) return Response.json({ ok:false, status:"UNAVAILABLE", error:"ANALYSIS_KV binding is missing" }, { status:503, headers:{"Cache-Control":"no-store"} });
+      try {
+        const heartbeat = await env.ANALYSIS_KV.get("scheduler:heartbeat:v1", "json");
+        if (!heartbeat) return Response.json({ ok:false, status:"NO_HEARTBEAT", staleAfterSeconds:180, checkedAt:new Date().toISOString() }, { status:503, headers:{"Cache-Control":"no-store"} });
+        const now = Date.now();
+        const completedAt = Date.parse(heartbeat.lastCompletedAt || "");
+        const startedAt = Date.parse(heartbeat.startedAt || "");
+        const referenceAt = Number.isFinite(completedAt) ? completedAt : startedAt;
+        const ageSeconds = Number.isFinite(referenceAt) ? Math.max(0, Math.round((now-referenceAt)/1000)) : null;
+        const stale = ageSeconds === null || ageSeconds > 180;
+        const status = stale ? "STALE" : heartbeat.status;
+        return Response.json({
+          ok: !stale && ["OK","RUNNING"].includes(status),
+          status,
+          heartbeat,
+          ageSeconds,
+          staleAfterSeconds:180,
+          expectedCron:"* * * * *",
+          checkedAt:new Date(now).toISOString()
+        }, { status:stale?503:200, headers:{"Cache-Control":"no-store"} });
+      } catch(error) {
+        console.error("Scheduler heartbeat read failed", String(error));
+        return Response.json({ ok:false, status:"READ_ERROR", error:String(error), checkedAt:new Date().toISOString() }, { status:503, headers:{"Cache-Control":"no-store"} });
+      }
+    }
     if (request.method === "GET" && url.pathname === "/health") {
       return Response.json({
         ok: true,
         service: "crypto-ai-market-worker",
         timestamp: new Date().toISOString(),
         analysisKv: !!env.ANALYSIS_KV,
-        routes: ["/latest", "/analyze", "/brain/status"]
+        routes: ["/latest", "/analyze", "/brain/status", "/scheduler/heartbeat"]
       }, { headers: { "Cache-Control": "no-store" } });
     }
     const protectedPostPaths = new Set(["/analyze","/push/subscribe","/push/unsubscribe","/push/test"]);
@@ -1585,6 +1611,25 @@ export default {
   },
   async scheduled(controller, env, ctx) {
     const scheduledDate = new Date(controller.scheduledTime);
+    const heartbeatKey = "scheduler:heartbeat:v1";
+    const runId = String(Number(controller.scheduledTime) || Date.now());
+    try {
+      if (env.ANALYSIS_KV) {
+        const previous = await env.ANALYSIS_KV.get(heartbeatKey, "json");
+        await env.ANALYSIS_KV.put(heartbeatKey, JSON.stringify({
+          schema: "scheduler-heartbeat-v1",
+          status: "RUNNING",
+          runId,
+          scheduledAt: scheduledDate.toISOString(),
+          startedAt: new Date().toISOString(),
+          lastCompletedAt: previous?.lastCompletedAt || null,
+          lastSuccessfulAt: previous?.lastSuccessfulAt || null,
+          previousStatus: previous?.status || null
+        }), { expirationTtl: 60 * 60 * 24 * 30 });
+      }
+    } catch (error) {
+      console.error("Scheduler heartbeat start write failed", String(error));
+    }
     const minute = scheduledDate.getUTCMinutes();
     if(minute===17){
       let brainStatus=null;
@@ -1649,5 +1694,28 @@ export default {
     }
     if (failed.length) console.error("Scheduled analysis failures:", failed.map(x => String(x.reason)));
     console.log("Scheduled analysis finished", { scheduledTime: controller.scheduledTime, success: successful.length, failed: failed.length, persistedSymbols: minute % 5 === 0 ? 2 : 0 });
+    try {
+      if (env.ANALYSIS_KV) {
+        const current = await env.ANALYSIS_KV.get(heartbeatKey, "json");
+        if (current?.runId === runId) {
+          const fetchErrors = Object.values(marketDataBySymbol).filter(item => item?.__fetchError).length;
+          const completedAt = new Date().toISOString();
+          const healthy = failed.length === 0 && fetchErrors === 0;
+          await env.ANALYSIS_KV.put(heartbeatKey, JSON.stringify({
+            ...current,
+            status: healthy ? "OK" : "DEGRADED",
+            lastCompletedAt: completedAt,
+            lastSuccessfulAt: healthy ? completedAt : (current.lastSuccessfulAt || null),
+            tasksScheduled: tasks.length,
+            successfulAnalyses: successful.length,
+            failedAnalyses: failed.length,
+            marketFetchErrors: fetchErrors,
+            failureDetails: failed.slice(0, 6).map(item => String(item.reason).slice(0, 180))
+          }), { expirationTtl: 60 * 60 * 24 * 30 });
+        }
+      }
+    } catch (error) {
+      console.error("Scheduler heartbeat completion write failed", String(error));
+    }
   }
 };
