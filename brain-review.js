@@ -23,7 +23,7 @@ export function buildDailyReview(records, generatedAt = new Date().toISOString()
     id:r.id||null,symbol:r.symbol||null,timeframe:r.timeframe||null,strategy:r.strategy||null,
     direction:r.decision||null,regime:r.featureSnapshot?.regime||null,decidedAt:r.decidedAt||null,
     outcome:r.outcome,entryPrice:r.entryPrice??null,exitPrice:r.exitPrice??null,
-    pnlPct:Number.isFinite(Number(r.pnlPct))?Number(r.pnlPct):null,featureSnapshot:r.featureSnapshot||null
+    pnlPct:r.pnlPct!==null&&r.pnlPct!==undefined&&Number.isFinite(Number(r.pnlPct))?Number(r.pnlPct):null,featureSnapshot:r.featureSnapshot||null
   }));
   const lessons=errorPatterns.filter(x=>x.accuracyPct<50).slice(0,10).map(x=>({
     pattern:x.group,samples:x.total,correct:x.correct,wrong:x.wrong,accuracyPct:x.accuracyPct,
