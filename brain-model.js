@@ -1,6 +1,12 @@
 // Lightweight, interpretable supervised-learning brain for V2 paper-trade research.
 // It never authorizes or changes production LONG/SHORT decisions.
 const FEATURE_SCHEMA="v2-brain-features-1";
+// Promote only after a larger, balanced, chronological evidence set.
+const MIN_TRAINING_SAMPLES=400;
+const MIN_PER_CLASS=120;
+const MAX_TRAINING_SAMPLES=600;
+const MIN_VALIDATION_SAMPLES=80;
+const MIN_VALIDATION_PER_CLASS=20;
 const clamp=(x,lo=-5,hi=5)=>Math.max(lo,Math.min(hi,Number.isFinite(x)?x:0));
 const num=(x)=>Number.isFinite(Number(x))?Number(x):0;
 const sign=(x)=>x==="UP"?1:x==="DOWN"?-1:x===true?1:x===false?-1:0;
@@ -98,16 +104,16 @@ export function trainBrainModel(records,now=Date.now()){
     rows.push({features,label:r.outcome==="CORRECT"?1:0,time:Date.parse(r.decidedAt||"")||0});
   }
   rows.sort((a,b)=>a.time-b.time);
-  const usable=rows.slice(-300);
+  const usable=rows.slice(-MAX_TRAINING_SAMPLES);
   const positives=usable.filter(x=>x.label===1).length,negatives=usable.length-positives;
   const base={schema:FEATURE_SCHEMA,trainedAt:new Date(now).toISOString(),samples:usable.length,positive:positives,negative:negatives};
-  if(usable.length<200||positives<60||negatives<60){
-    return {status:{...base,status:"COLLECTING_DATA",minimumSamples:200,minimumPerClass:60,message:"প্রশিক্ষণের জন্য অন্তত ২০০টি যাচাইকৃত ফল এবং প্রতিটি শ্রেণিতে ৬০টি করে নমুনা প্রয়োজন"},model:null};
+  if(usable.length<MIN_TRAINING_SAMPLES||positives<MIN_PER_CLASS||negatives<MIN_PER_CLASS){
+    return {status:{...base,status:"COLLECTING_DATA",minimumSamples:MIN_TRAINING_SAMPLES,minimumPerClass:MIN_PER_CLASS,maximumTrainingSamples:MAX_TRAINING_SAMPLES,message:"প্রশিক্ষণের জন্য অন্তত ৪০০টি যাচাইকৃত ফল এবং প্রতিটি শ্রেণিতে ১২০টি করে সঠিক ও ভুল নমুনা প্রয়োজন"},model:null};
   }
   const split=Math.floor(usable.length*.8),train=usable.slice(0,split),valid=usable.slice(split);
   const validPos=valid.filter(x=>x.label===1).length,validNeg=valid.length-validPos;
-  if(valid.length<40||validPos<10||validNeg<10){
-    return {status:{...base,status:"COLLECTING_VALIDATION_DATA",validationSamples:valid.length,message:"সময়-অনুযায়ী আলাদা পরীক্ষার জন্য আরও সঠিক ও ভুল ফল প্রয়োজন"},model:null};
+  if(valid.length<MIN_VALIDATION_SAMPLES||validPos<MIN_VALIDATION_PER_CLASS||validNeg<MIN_VALIDATION_PER_CLASS){
+    return {status:{...base,status:"COLLECTING_VALIDATION_DATA",validationSamples:valid.length,minimumValidationSamples:MIN_VALIDATION_SAMPLES,minimumValidationPerClass:MIN_VALIDATION_PER_CLASS,message:"সময়-অনুযায়ী আলাদা পরীক্ষায় অন্তত ৮০টি নমুনা এবং প্রতিটি শ্রেণিতে ২০টি করে ফল প্রয়োজন"},model:null};
   }
   const validationFit=fit(train.map(x=>x.features),train.map(x=>x.label));
   const validation=metrics(valid.map(x=>x.features),valid.map(x=>x.label),validationFit);
