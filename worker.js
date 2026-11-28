@@ -111,13 +111,25 @@ async function sendSignalPush(env,result) {
     return;
   }
   const decision=result.analysis.decision;
+  // Only actionable LONG/SHORT signals are ever eligible for push.
   if(!["LONG","SHORT"].includes(decision)) return;
+  const now=new Date();
+  const dayKey=now.toISOString().slice(0,10);
+  const dailyKey="push:daily-count:"+dayKey;
+  const dailyLimit=20;
+  let dailyCount=0,previous;
+  try{
+    const values=await Promise.all([
+      env.ANALYSIS_KV.get(dailyKey,"json"),
+      env.ANALYSIS_KV.get("lastsignal:"+result.symbol+":"+result.timeframe,"json")
+    ]);
+    dailyCount=Number(values[0]?.count)||0;
+    previous=values[1];
+  }catch(error){console.error("Push quota/deduplication read failed; notification skipped",String(error));return;}
+  if(dailyCount>=dailyLimit){console.log("Daily push budget reached; signal alert skipped",{dayKey,dailyLimit});return;}
   const stateKey="lastsignal:"+result.symbol+":"+result.timeframe;
-  let previous;
-  try{previous=await env.ANALYSIS_KV.get(stateKey,"json");}
-  catch(error){console.error("Push deduplication read failed; notification skipped",String(error));return;}
-  // Deduplicate only the exact same candle's decision. A fresh candle must
-  // notify again even when its direction matches the previous LONG/SHORT.
+  // Deduplicate only the exact same candle's decision. A fresh candle may
+  // notify again while the conservative daily budget remains available.
   if(previous?.candleCloseTime===result.candleCloseTime&&previous?.decision===decision&&previous?.notifiedAt) return;
   const subscriptionKeys=[];
   try {
@@ -156,8 +168,12 @@ async function sendSignalPush(env,result) {
   // Only remember a signal after a push provider accepted it. Otherwise a
   // temporary delivery failure would suppress every retry of this signal.
   if(delivered){
-    try{await env.ANALYSIS_KV.put(stateKey,JSON.stringify({decision,candleCloseTime:result.candleCloseTime,notifiedAt:new Date().toISOString()}),{expirationTtl:60*60*24*14});}
-    catch(error){console.error("Push deduplication state write failed",String(error));}
+    try{
+      await Promise.all([
+        env.ANALYSIS_KV.put(stateKey,JSON.stringify({decision,candleCloseTime:result.candleCloseTime,notifiedAt:new Date().toISOString()}),{expirationTtl:60*60*24*14}),
+        env.ANALYSIS_KV.put(dailyKey,JSON.stringify({count:dailyCount+1,limit:dailyLimit,updatedAt:new Date().toISOString()}),{expirationTtl:60*60*48})
+      ]);
+    }catch(error){console.error("Push quota/deduplication state write failed",String(error));}
   }
 }
 const INTERVALS = { "30m": 30 * 60 * 1000, "1h": 60 * 60 * 1000, "4h": 4 * 60 * 60 * 1000 };
