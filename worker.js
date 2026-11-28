@@ -1,5 +1,6 @@
 import { evaluateV2 } from "./trading-v2.js";
 import { trainBrainModel } from "./brain-model.js";
+import { buildDailyReview } from "./brain-review.js";
 import { onRequestGet as fetchMarketResponse } from "./functions/api/market.js";
 const PAGE_URL = "https://crypto-ai-market.pages.dev";
 
@@ -1259,6 +1260,33 @@ async function evaluateMaturedDecisions(env) {
   }
 }
 
+async function buildDailyBrainReview(env, generatedAt = new Date()){
+  if(!env.ANALYSIS_KV)throw new Error("ANALYSIS_KV binding is missing");
+  const date=generatedAt.toISOString().slice(0,10);
+  const dailyKey="brain:daily-review:"+date;
+  const existing=await env.ANALYSIS_KV.get(dailyKey,"json");
+  if(existing)return existing;
+  const keys=[];let cursor;
+  do{
+    const page=await env.ANALYSIS_KV.list({prefix:"v2paper:",limit:1000,...(cursor?{cursor}:{})});
+    keys.push(...(page.keys||[]));cursor=page.list_complete?undefined:page.cursor;
+  }while(cursor);
+  keys.sort((a,b)=>(Date.parse(b.metadata?.decidedAt||"")||0)-(Date.parse(a.metadata?.decidedAt||"")||0));
+  const selected=keys.slice(0,2000),records=[];
+  for(let offset=0;offset<selected.length;offset+=50){
+    const batch=await Promise.all(selected.slice(offset,offset+50).map(async item=>{
+      try{return await env.ANALYSIS_KV.get(item.name,"json");}catch(error){console.warn("Daily review record read failed",item.name,String(error));return null;}
+    }));
+    records.push(...batch.filter(Boolean));
+  }
+  const report=buildDailyReview(records,generatedAt.toISOString());
+  report.recordsScanned=selected.length;
+  await env.ANALYSIS_KV.put(dailyKey,JSON.stringify(report),{expirationTtl:60*60*24*120});
+  await env.ANALYSIS_KV.put("brain:daily-review:latest",JSON.stringify(report),{expirationTtl:60*60*24*120});
+  console.log("Daily V2 brain post-mortem completed",{date,verified:report.sampleCounts.verified,wrong:report.sampleCounts.wrong,lessons:report.lessons.length});
+  return report;
+}
+
 async function trainV2Brain(env){
   if(!env.ANALYSIS_KV)return;
   const keys=[];let cursor;
@@ -1287,6 +1315,14 @@ async function trainV2Brain(env){
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if(request.method==="GET"&&url.pathname==="/brain/review"){
+      if(!env.ANALYSIS_KV)return Response.json({error:"ANALYSIS_KV binding is missing"},{status:503});
+      const date=url.searchParams.get("date");
+      const key=date&&/^\\d{4}-\\d{2}-\\d{2}$/.test(date)?"brain:daily-review:"+date:"brain:daily-review:latest";
+      const report=await env.ANALYSIS_KV.get(key,"json");
+      return Response.json({available:!!report,report:report||null,mode:"RESEARCH_ONLY",liveDecisionImpact:false},
+        {headers:{"Cache-Control":"no-store"}});
+    }
     if(request.method==="GET"&&url.pathname==="/brain/status"){
       if(!env.ANALYSIS_KV)return Response.json({error:"ANALYSIS_KV binding is missing"},{status:503});
       let scanDiagnostics={attempted:false,results:[],errors:[]};
@@ -1631,6 +1667,11 @@ export default {
       console.error("Scheduler heartbeat start write failed", String(error));
     }
     const minute = scheduledDate.getUTCMinutes();
+    // Daily verified-outcome review runs after the 02:20 UTC maturity pass.
+    if(scheduledDate.getUTCHours()===2&&minute===27){
+      try{await buildDailyBrainReview(env,scheduledDate);}
+      catch(error){console.error("Daily brain post-mortem failed",String(error));}
+    }
     if(minute===17){
       let brainStatus=null;
       try{brainStatus=await env.ANALYSIS_KV.get("brain:status:v1","json");}catch(_){}
