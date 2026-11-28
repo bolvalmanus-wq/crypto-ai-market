@@ -47,17 +47,17 @@ jobs:
             if [ "$stage_status" = "success" ] || [ "$stage_status" = "failure" ]; then break; fi
             sleep 5
           done
-          echo "Waiting for the deployed Worker version to expose the brain diagnostics route:"
+          echo "Waiting for the deployed Worker version to expose the brain and scheduler heartbeat routes:"
           for attempt in $(seq 1 36); do
             curl -fsS "https://crypto-ai-market-worker.bolvalmanus.workers.dev/health" -o /tmp/worker_body || true
-            if jq -e '.routes | index("/brain/status")' /tmp/worker_body >/dev/null 2>&1; then
-              echo "Worker brain route is deployed (attempt $attempt)"
+            if jq -e '.routes | (index("/brain/status") != null and index("/scheduler/heartbeat") != null)' /tmp/worker_body >/dev/null 2>&1; then
+              echo "Worker brain and scheduler heartbeat routes are deployed (attempt $attempt)"
               break
             fi
             echo "Worker deployment not propagated yet (attempt $attempt)"
             sleep 5
           done
-          jq -e '.routes | index("/brain/status")' /tmp/worker_body >/dev/null || { echo "::error::Worker brain route did not become available"; cat /tmp/worker_body; exit 1; }
+          jq -e '.routes | (index("/brain/status") != null and index("/scheduler/heartbeat") != null)' /tmp/worker_body >/dev/null || { echo "::error::Worker brain or scheduler heartbeat route did not become available"; cat /tmp/worker_body; exit 1; }
           echo "Direct Worker health endpoint:"
           curl -sS -D /tmp/worker_headers "https://crypto-ai-market-worker.bolvalmanus.workers.dev/health" -o /tmp/worker_body || true
           head -n 1 /tmp/worker_headers || true
@@ -76,6 +76,20 @@ jobs:
           curl -sS -D /tmp/health_headers "https://crypto-ai-market.pages.dev/api/worker-health" -o /tmp/health_body || true
           head -n 1 /tmp/health_headers || true
           cat /tmp/health_body || true
+          echo "Scheduler heartbeat endpoints:"
+          direct_heartbeat_code=$(curl -sS -w "%{http_code}" "https://crypto-ai-market-worker.bolvalmanus.workers.dev/scheduler/heartbeat" -o /tmp/direct_heartbeat || true)
+          pages_heartbeat_code=$(curl -sS -w "%{http_code}" "https://crypto-ai-market.pages.dev/api/scheduler-heartbeat" -o /tmp/pages_heartbeat || true)
+          echo "Direct Worker heartbeat HTTP: $direct_heartbeat_code"
+          cat /tmp/direct_heartbeat || true
+          echo
+          echo "Pages heartbeat HTTP: $pages_heartbeat_code"
+          cat /tmp/pages_heartbeat || true
+          echo
+          if [ "$direct_heartbeat_code" != "200" ] && [ "$direct_heartbeat_code" != "503" ]; then echo "::error::Direct scheduler heartbeat endpoint unavailable"; exit 1; fi
+          if [ "$pages_heartbeat_code" != "200" ] && [ "$pages_heartbeat_code" != "503" ]; then echo "::error::Pages scheduler heartbeat endpoint unavailable"; exit 1; fi
+          jq -e '.status != null' /tmp/direct_heartbeat >/dev/null
+          jq -e '.status != null' /tmp/pages_heartbeat >/dev/null
+          echo "Scheduler heartbeat routes: PASS"
           DEPLOY_URL="https://crypto-ai-market.pages.dev"
           echo "Observations page smoke test on production domain: $DEPLOY_URL"
           curl -sS -L -A "Mozilla/5.0 (compatible; CryptoAIDashboardCheck/1.0)" -w "HTTP %{http_code} bytes %{size_download}\\n" "$DEPLOY_URL/observations.html?smoke=$(date +%s)" -o /tmp/observations_page
