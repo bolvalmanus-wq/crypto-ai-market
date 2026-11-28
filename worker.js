@@ -1268,7 +1268,7 @@ async function trainV2Brain(env){
     cursor=page.list_complete?undefined:page.cursor;
   }while(cursor);
   keys.sort((a,b)=>(Date.parse(b.metadata?.decidedAt||"")||0)-(Date.parse(a.metadata?.decidedAt||"")||0));
-  const selected=keys.slice(0,1200),records=[];
+  const selected=keys.slice(0,2000),records=[];
   for(let offset=0;offset<selected.length;offset+=50){
     const batch=await Promise.all(selected.slice(offset,offset+50).map(async item=>{
       try{return await env.ANALYSIS_KV.get(item.name,"json");}catch(error){console.warn("Brain training record read failed",item.name,String(error));return null;}
