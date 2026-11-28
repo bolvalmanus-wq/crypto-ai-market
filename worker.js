@@ -128,9 +128,9 @@ async function sendSignalPush(env,result) {
   }catch(error){console.error("Push quota/deduplication read failed; notification skipped",String(error));return;}
   if(dailyCount>=dailyLimit){console.log("Daily push budget reached; signal alert skipped",{dayKey,dailyLimit});return;}
   const stateKey="lastsignal:"+result.symbol+":"+result.timeframe;
-  // Deduplicate only the exact same candle's decision. A fresh candle may
-  // notify again while the conservative daily budget remains available.
-  if(previous?.candleCloseTime===result.candleCloseTime&&previous?.decision===decision&&previous?.notifiedAt) return;
+  // Notify only when the direction changes. Repeated LONG/LONG or SHORT/SHORT
+  // across consecutive candles is redundant and wastes the free push budget.
+  if(previous?.decision===decision&&previous?.notifiedAt) return;
   const subscriptionKeys=[];
   try {
     let cursor;
