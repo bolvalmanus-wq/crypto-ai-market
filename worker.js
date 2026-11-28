@@ -1510,23 +1510,7 @@ export default {
       return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
     }
     if (url.pathname === "/push/test" && request.method === "POST") {
-      if (!env.ANALYSIS_KV || !env.VAPID_PRIVATE_KEY || !env.VAPID_PUBLIC_KEY) {
-        return Response.json({ error: "Push keys are not configured" }, { status: 503 });
-      }
-      let body;
-      try { body = await request.json(); } catch (_) { return Response.json({ error: "Subscription endpoint required" }, { status: 400 }); }
-      if(typeof body?.endpoint!=="string"||body.endpoint.length>2048)return Response.json({error:"Invalid subscription endpoint"},{status:400});
-      const digest=await crypto.subtle.digest("SHA-256",utf8(body.endpoint));
-      const id=b64u(new Uint8Array(digest)).slice(0,32);
-      const key="push:sub:"+id;
-      const subscription=await env.ANALYSIS_KV.get(key,"json");
-      if(!subscription||subscription.endpoint!==body.endpoint)return Response.json({error:"This device is not subscribed"},{status:404});
-      try{
-        const response=await sendOnePush(env,subscription,{title:"নোটিফিকেশন পরীক্ষা",body:"সাউন্ড ও নোটিফিকেশন পরীক্ষা সফল",url:"/",tag:"crypto-ai-market-test-"+Date.now()});
-        if(response.status===404||response.status===410){await env.ANALYSIS_KV.delete(key);return Response.json({error:"Subscription expired"},{status:410});}
-        if(!response.ok)return Response.json({error:"Push provider HTTP "+response.status},{status:502});
-        return Response.json({ok:true},{headers:{"Cache-Control":"no-store"}});
-      }catch(error){console.error("Push test failed",String(error));return Response.json({error:"Push test delivery failed"},{status:502});}
+      return Response.json({ error: "শুধু LONG/SHORT ট্রেডিং সংকেত পাঠানো হয়; পরীক্ষামূলক নোটিফিকেশন বন্ধ" }, { status: 410 });
     }
     if (url.pathname === "/push/unsubscribe" && request.method === "POST") {
       let body;
