@@ -76,8 +76,18 @@ jobs:
           curl -sS -D /tmp/health_headers "https://crypto-ai-market.pages.dev/api/worker-health" -o /tmp/health_body || true
           head -n 1 /tmp/health_headers || true
           cat /tmp/health_body || true
-          echo "Scheduler heartbeat endpoints:"
-          direct_heartbeat_code=$(curl -sS -w "%{http_code}" "https://crypto-ai-market-worker.bolvalmanus.workers.dev/scheduler/heartbeat" -o /tmp/direct_heartbeat || true)
+          echo "Waiting for at least one real Cron tick to write Scheduler Heartbeat:"
+          heartbeat_ready=false
+          for attempt in $(seq 1 30); do
+            direct_heartbeat_code=$(curl -sS -w "%{http_code}" "https://crypto-ai-market-worker.bolvalmanus.workers.dev/scheduler/heartbeat" -o /tmp/direct_heartbeat || true)
+            if [ "$direct_heartbeat_code" = "200" ] && jq -e '.heartbeat.lastCompletedAt != null and .status == "OK"' /tmp/direct_heartbeat >/dev/null 2>&1; then
+              heartbeat_ready=true
+              echo "Completed Cron heartbeat observed (attempt $attempt)"
+              break
+            fi
+            echo "Cron heartbeat not yet healthy (attempt $attempt, HTTP $direct_heartbeat_code)"
+            sleep 5
+          done
           pages_heartbeat_code=$(curl -sS -w "%{http_code}" "https://crypto-ai-market.pages.dev/api/scheduler-heartbeat" -o /tmp/pages_heartbeat || true)
           echo "Direct Worker heartbeat HTTP: $direct_heartbeat_code"
           cat /tmp/direct_heartbeat || true
@@ -85,11 +95,10 @@ jobs:
           echo "Pages heartbeat HTTP: $pages_heartbeat_code"
           cat /tmp/pages_heartbeat || true
           echo
-          if [ "$direct_heartbeat_code" != "200" ] && [ "$direct_heartbeat_code" != "503" ]; then echo "::error::Direct scheduler heartbeat endpoint unavailable"; exit 1; fi
-          if [ "$pages_heartbeat_code" != "200" ] && [ "$pages_heartbeat_code" != "503" ]; then echo "::error::Pages scheduler heartbeat endpoint unavailable"; exit 1; fi
-          jq -e '.status != null' /tmp/direct_heartbeat >/dev/null
-          jq -e '.status != null' /tmp/pages_heartbeat >/dev/null
-          echo "Scheduler heartbeat routes: PASS"
+          if [ "$heartbeat_ready" != "true" ]; then echo "::error::Cron did not produce a healthy completed heartbeat within 150 seconds"; exit 1; fi
+          if [ "$pages_heartbeat_code" != "200" ]; then echo "::error::Pages scheduler heartbeat endpoint is not healthy"; exit 1; fi
+          jq -e '.status == "OK" and .heartbeat.lastCompletedAt != null' /tmp/pages_heartbeat >/dev/null
+          echo "Scheduler heartbeat live Cron test: PASS"
           DEPLOY_URL="https://crypto-ai-market.pages.dev"
           echo "Observations page smoke test on production domain: $DEPLOY_URL"
           curl -sS -L -A "Mozilla/5.0 (compatible; CryptoAIDashboardCheck/1.0)" -w "HTTP %{http_code} bytes %{size_download}\\n" "$DEPLOY_URL/observations.html?smoke=$(date +%s)" -o /tmp/observations_page
