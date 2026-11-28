@@ -1,30 +1,31 @@
+import { fetchMarketWorker, readWorkerJson, proxyJson } from "../_shared/worker-proxy.js";
+
 export async function onRequest({ request, env }) {
-  const workerUrl = env.MARKET_WORKER_URL || "https://crypto-ai-market-worker.bolvalmanus-wq.workers.dev";
   const incoming = new URL(request.url);
   const action = incoming.searchParams.get("action");
   if (!["health", "public-key", "subscribe", "unsubscribe", "test"].includes(action)) {
-    return Response.json({ error: "Unsupported push action" }, { status: 400 });
+    return proxyJson({ error: "Unsupported push action" }, 400);
   }
   if ((action === "public-key" || action === "health") && request.method !== "GET") {
-    return Response.json({ error: "Method not allowed" }, { status: 405 });
+    return proxyJson({ error: "Method not allowed" }, 405);
   }
   if (action !== "public-key" && action !== "health" && request.method !== "POST") {
-    return Response.json({ error: "Method not allowed" }, { status: 405 });
+    return proxyJson({ error: "Method not allowed" }, 405);
   }
   try {
-    const target = new URL("/push/" + action, workerUrl);
-    const init = { method: request.method, headers: { Accept: "application/json", Origin: "https://crypto-ai-market.pages.dev" } };
+    const init = {
+      method: request.method,
+      headers: { Accept: "application/json", Origin: "https://crypto-ai-market.pages.dev" }
+    };
     if (request.method === "POST") {
       init.headers["Content-Type"] = "application/json";
       init.body = await request.text();
     }
-    const response = await fetch(target.toString(), init);
-    const body = await response.text();
-    return new Response(body, {
-      status: response.status,
-      headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }
-    });
+    const response = await fetchMarketWorker(env, "/push/" + action, init);
+    const data = await readWorkerJson(response, "Push Worker");
+    return proxyJson(data, response.status);
   } catch (error) {
-    return Response.json({ error: "Push সার্ভারের সঙ্গে সংযোগ করা যায়নি" }, { status: 502 });
+    console.error("Push proxy failed", String(error));
+    return proxyJson({ error: "Push সার্ভারের সঙ্গে সংযোগ করা যায়নি", details: error instanceof Error ? error.message : String(error) }, 502);
   }
 }
