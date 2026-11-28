@@ -17,7 +17,7 @@ test("brain waits for enough verified historical outcomes",()=>{
  assert.equal(result.status.status,"COLLECTING_DATA");assert.equal(result.model,null);
 });
 test("brain trains only after chronological validation beats baseline",()=>{
- const records=Array.from({length:240},(_,i)=>sample(i,i%2));
+ const records=Array.from({length:520},(_,i)=>sample(i,i%2));
  const result=trainBrainModel(records,Date.UTC(2026,1,1));
  assert.equal(result.status.status,"SHADOW_MODEL_READY");
  assert.ok(result.status.validation.balancedAccuracy>=.53);
