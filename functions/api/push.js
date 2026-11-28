@@ -3,7 +3,7 @@ import { fetchMarketWorker, readWorkerJson, proxyJson } from "../_shared/worker-
 export async function onRequest({ request, env }) {
   const incoming = new URL(request.url);
   const action = incoming.searchParams.get("action");
-  if (!["health", "public-key", "subscribe", "unsubscribe", "test"].includes(action)) {
+  if (!["health", "public-key", "subscribe", "unsubscribe"].includes(action)) {
     return proxyJson({ error: "Unsupported push action" }, 400);
   }
   if ((action === "public-key" || action === "health") && request.method !== "GET") {
