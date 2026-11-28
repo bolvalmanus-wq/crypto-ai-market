@@ -1649,23 +1649,9 @@ export default {
     const scheduledDate = new Date(controller.scheduledTime);
     const heartbeatKey = "scheduler:heartbeat:v1";
     const runId = String(Number(controller.scheduledTime) || Date.now());
-    try {
-      if (env.ANALYSIS_KV) {
-        const previous = await env.ANALYSIS_KV.get(heartbeatKey, "json");
-        await env.ANALYSIS_KV.put(heartbeatKey, JSON.stringify({
-          schema: "scheduler-heartbeat-v1",
-          status: "RUNNING",
-          runId,
-          scheduledAt: scheduledDate.toISOString(),
-          startedAt: new Date().toISOString(),
-          lastCompletedAt: previous?.lastCompletedAt || null,
-          lastSuccessfulAt: previous?.lastSuccessfulAt || null,
-          previousStatus: previous?.status || null
-        }), { expirationTtl: 60 * 60 * 24 * 30 });
-      }
-    } catch (error) {
-      console.error("Scheduler heartbeat start write failed", String(error));
-    }
+    // KV Free includes only 1,000 writes/day. Keep durable heartbeat writes to
+    // one update every 15 minutes; the scheduler itself still runs every minute.
+    const shouldPersistHeartbeat = scheduledDate.getUTCMinutes() % 15 === 0;
     const minute = scheduledDate.getUTCMinutes();
     // Daily verified-outcome review runs after the 02:20 UTC maturity pass.
     if(scheduledDate.getUTCHours()===2&&minute===27){
@@ -1762,18 +1748,22 @@ export default {
     }
     if (failed.length) console.error("Scheduled analysis failures:", failed.map(x => String(x.reason)));
     console.log("Scheduled analysis finished", { scheduledTime: controller.scheduledTime, success: successful.length, failed: failed.length, persistedSymbols: minute % 5 === 0 ? 2 : 0 });
-    try {
-      if (env.ANALYSIS_KV) {
-        const current = await env.ANALYSIS_KV.get(heartbeatKey, "json");
-        if (current?.runId === runId) {
+    if (shouldPersistHeartbeat) {
+      try {
+        if (env.ANALYSIS_KV) {
+          const current = await env.ANALYSIS_KV.get(heartbeatKey, "json");
           const fetchErrors = Object.values(marketDataBySymbol).filter(item => item?.__fetchError).length;
           const completedAt = new Date().toISOString();
           const healthy = failed.length === 0 && fetchErrors === 0;
           await env.ANALYSIS_KV.put(heartbeatKey, JSON.stringify({
-            ...current,
+            schema: "scheduler-heartbeat-v1",
             status: healthy ? "OK" : "DEGRADED",
+            runId,
+            scheduledAt: scheduledDate.toISOString(),
+            startedAt: completedAt,
             lastCompletedAt: completedAt,
-            lastSuccessfulAt: healthy ? completedAt : (current.lastSuccessfulAt || null),
+            lastSuccessfulAt: healthy ? completedAt : (current?.lastSuccessfulAt || null),
+            previousStatus: current?.status || null,
             tasksScheduled: tasks.length,
             successfulAnalyses: successful.length,
             failedAnalyses: failed.length,
@@ -1781,9 +1771,9 @@ export default {
             failureDetails: failed.slice(0, 6).map(item => String(item.reason).slice(0, 180))
           }), { expirationTtl: 60 * 60 * 24 * 30 });
         }
+      } catch (error) {
+        console.error("Scheduler heartbeat completion write failed", String(error));
       }
-    } catch (error) {
-      console.error("Scheduler heartbeat completion write failed", String(error));
     }
   }
 };
