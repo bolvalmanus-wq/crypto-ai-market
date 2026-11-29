@@ -134,12 +134,21 @@ function strategyScores(x, regime){
 }
 function featureRow(x){
   if(!x?.valid)return {valid:false,count:Number(x?.count)||0};
+  const last=x.last||{};
+  const range=Math.max(1e-12,Number(last.high)-Number(last.low));
+  const donchianWidth=Math.max(1e-12,x.donchianHigh-x.donchianLow);
   return {
     valid:true,count:x.count,
     price:x.price,ema20:x.ema20,ema50:x.ema50,ema200:x.ema200,emaSlope:x.emaSlope,
+    ema20GapPct:x.price?(x.price/x.ema20-1)*100:0,
+    ema50GapPct:x.price?(x.price/x.ema50-1)*100:0,
+    ema200GapPct:x.price?(x.price/x.ema200-1)*100:0,
     adx:x.adx,plusDI:x.plusDI,minusDI:x.minusDI,choppiness:x.choppiness,
     atr:x.atr,atrPct:x.atrPct,atrPercentile:x.atrPercentile,rsi:x.rsi,cci:x.cci,
     relativeVolume:x.relativeVolume,vwap:x.vwap,vwapDistancePct:x.vwap?(x.price/x.vwap-1)*100:null,
+    donchianDistancePct:((x.price-(x.donchianHigh+x.donchianLow)/2)/donchianWidth)*100,
+    closePosition:range?(2*Number(last.close)-Number(last.high)-Number(last.low))/range:0,
+    candleBodyPct:x.price?(Number(last.close)-Number(last.open))/x.price*100:0,
     keltnerUpper:x.keltnerUpper,keltnerLower:x.keltnerLower,
     ichimokuBull:x.ichimokuBull,ichimokuBear:x.ichimokuBear,supertrend:x.supertrend,
     donchianHigh:x.donchianHigh,donchianLow:x.donchianLow,bull:x.bull,bear:x.bear
