@@ -224,7 +224,7 @@ function attachTimesFMShadowForecast(v2Testing,forecast) {
   v2Testing.featureSnapshot.aiCouncil=v2Testing.aiCouncil;
   v2Testing.featureSnapshot.timesfmForecast=forecast;
 }
-\nasync function runBudgetedGeminiShadowReview(env, context) {
+async function runBudgetedGeminiShadowReview(env, context) {
   if(env.GEMINI_SHADOW_ENABLED!=="true"||!env.GEMINI_API_KEY||!env.GEMINI_MODEL)return null;
   if(!["LONG","SHORT"].includes(context.technicalDecision))return null;
   const candleId=[context.symbol,context.timeframe,context.candleCloseTime].join(":");
