@@ -26,7 +26,12 @@ export function contextSize(length){
  return supported.filter(n=>n<=length).at(-1)||0;
 }
 export function makeForecastSql(bars,horizon,context){
- const rows=bars.map(x=>"SELECT TIMESTAMP_MILLIS("+Math.trunc(x.time)+") AS ts, "+Number(x.close).toString()+" AS close").join("\nUNION ALL\n");
+ if(!Array.isArray(bars)||bars.length<3||!Number.isInteger(horizon)||horizon<1||horizon>10000||!Number.isInteger(context)||context<64||context>15360)throw new Error("Invalid TimesFM query parameters");
+ const rows=bars.map(x=>{
+  const time=Number(x?.time),close=Number(x?.close);
+  if(!Number.isSafeInteger(time)||time<=0||!Number.isFinite(close)||close<=0)throw new Error("Invalid TimesFM input bar");
+  return "SELECT TIMESTAMP_MILLIS("+Math.trunc(time)+") AS ts, "+close.toString()+" AS close";
+ }).join("\nUNION ALL\n");
  return "SELECT * FROM AI.FORECAST((SELECT ts, close FROM ("+rows+") ORDER BY ts), data_col => 'close', timestamp_col => 'ts', model => 'TimesFM 2.5', horizon => "+horizon+", confidence_level => 0.8, context_window => "+context+", output_historical_time_series => FALSE)";
 }
 function parseRows(response){
