@@ -1,12 +1,14 @@
 // Lightweight, interpretable supervised-learning brain for V2 paper-trade research.
 // It never authorizes or changes production LONG/SHORT decisions.
-const FEATURE_SCHEMA="v2-brain-features-1";
+const FEATURE_SCHEMA="v2-brain-features-2";
 // Promote only after a larger, balanced, chronological evidence set.
 const MIN_TRAINING_SAMPLES=400;
 const MIN_PER_CLASS=120;
+const MIN_PER_DIRECTION=60;
 const MAX_TRAINING_SAMPLES=600;
 const MIN_VALIDATION_SAMPLES=80;
 const MIN_VALIDATION_PER_CLASS=20;
+const MIN_VALIDATION_PER_DIRECTION=12;
 const clamp=(x,lo=-5,hi=5)=>Math.max(lo,Math.min(hi,Number.isFinite(x)?x:0));
 const num=(x)=>Number.isFinite(Number(x))?Number(x):0;
 const sign=(x)=>x==="UP"?1:x==="DOWN"?-1:x===true?1:x===false?-1:0;
@@ -36,14 +38,21 @@ export function brainFeatures(record){
     const valid=x.valid===true;
     out.push(valid?1:0);
     out.push(clamp(num(x.emaSlope)*dir,-5,5));
+    out.push(clamp((num(x.ema20GapPct))*dir,-5,5));
+    out.push(clamp((num(x.ema50GapPct))*dir,-5,5));
+    out.push(clamp((num(x.ema200GapPct))*dir,-5,5));
     out.push(clamp(num(x.adx)/50,0,2));
     out.push(clamp((num(x.plusDI)-num(x.minusDI))*dir/50,-2,2));
     out.push(clamp((num(x.rsi)-50)*dir/25,-2,2));
     out.push(clamp(num(x.cci)*dir/200,-3,3));
+    out.push(clamp(num(x.choppiness)/100,0,1));
     out.push(clamp(num(x.atrPct),0,5));
     out.push(clamp(num(x.atrPercentile)/100,0,1));
     out.push(clamp((num(x.relativeVolume)-1)/2,-1,3));
     out.push(clamp(num(x.vwapDistancePct)*dir,-5,5));
+    out.push(clamp(num(x.donchianDistancePct)*dir,-5,5));
+    out.push(clamp(num(x.closePosition)*dir,-1,1));
+    out.push(clamp(num(x.candleBodyPct)*dir,-5,5));
     out.push(sign(x.supertrend)*dir);
     out.push((Number(x.ichimokuBull===true)-Number(x.ichimokuBear===true))*dir);
     out.push((Number(x.bull===true)-Number(x.bear===true))*dir);
@@ -92,7 +101,16 @@ function metrics(rows,labels,model){
   const logLoss=probs.reduce((a,p,i)=>a-(labels[i]?Math.log(Math.max(1e-8,p)):Math.log(Math.max(1e-8,1-p))),0)/labels.length;
   const prevalence=positives/labels.length;
   const baselineLogLoss=-(prevalence*Math.log(Math.max(1e-8,prevalence))+(1-prevalence)*Math.log(Math.max(1e-8,1-prevalence)));
-  return {samples:labels.length,accuracy:Number(accuracy.toFixed(4)),balancedAccuracy:Number(balancedAccuracy.toFixed(4)),brier:Number(brier.toFixed(4)),logLoss:Number(logLoss.toFixed(4)),baselineLogLoss:Number(baselineLogLoss.toFixed(4)),positive:positives,negative:negatives};
+  const byDirection={};
+  for(const [name,dir] of [["LONG",1],["SHORT",-1]]){
+    const indexes=rows.map((row,i)=>row[0]===dir?i:-1).filter(i=>i>=0);
+    const groupLabels=indexes.map(i=>labels[i]);
+    if(indexes.length){
+      const groupPred=indexes.map(i=>pred[i]);
+      byDirection[name]={samples:indexes.length,accuracy:Number((groupPred.filter((v,i)=>v===groupLabels[i]).length/indexes.length).toFixed(4)),correct:groupLabels.filter(x=>x===1).length,wrong:groupLabels.filter(x=>x===0).length};
+    }else byDirection[name]={samples:0,accuracy:null,correct:0,wrong:0};
+  }
+  return {samples:labels.length,accuracy:Number(accuracy.toFixed(4)),balancedAccuracy:Number(balancedAccuracy.toFixed(4)),brier:Number(brier.toFixed(4)),logLoss:Number(logLoss.toFixed(4)),baselineLogLoss:Number(baselineLogLoss.toFixed(4)),positive:positives,negative:negatives,byDirection};
 }
 
 export function trainBrainModel(records,now=Date.now()){
@@ -106,25 +124,28 @@ export function trainBrainModel(records,now=Date.now()){
   rows.sort((a,b)=>a.time-b.time);
   const usable=rows.slice(-MAX_TRAINING_SAMPLES);
   const positives=usable.filter(x=>x.label===1).length,negatives=usable.length-positives;
-  const base={schema:FEATURE_SCHEMA,trainedAt:new Date(now).toISOString(),samples:usable.length,positive:positives,negative:negatives};
-  if(usable.length<MIN_TRAINING_SAMPLES||positives<MIN_PER_CLASS||negatives<MIN_PER_CLASS){
-    return {status:{...base,status:"COLLECTING_DATA",minimumSamples:MIN_TRAINING_SAMPLES,minimumPerClass:MIN_PER_CLASS,maximumTrainingSamples:MAX_TRAINING_SAMPLES,message:"প্রশিক্ষণের জন্য অন্তত ৪০০টি যাচাইকৃত ফল এবং প্রতিটি শ্রেণিতে ১২০টি করে সঠিক ও ভুল নমুনা প্রয়োজন"},model:null};
+  const longCandidates=usable.filter(x=>x.features[0]===1).length,shortCandidates=usable.length-longCandidates;
+  const base={schema:FEATURE_SCHEMA,trainedAt:new Date(now).toISOString(),samples:usable.length,positive:positives,negative:negatives,longCandidates,shortCandidates};
+  if(usable.length<MIN_TRAINING_SAMPLES||positives<MIN_PER_CLASS||negatives<MIN_PER_CLASS||longCandidates<MIN_PER_DIRECTION||shortCandidates<MIN_PER_DIRECTION){
+    return {status:{...base,status:"COLLECTING_DATA",minimumSamples:MIN_TRAINING_SAMPLES,minimumPerClass:MIN_PER_CLASS,maximumTrainingSamples:MAX_TRAINING_SAMPLES,minimumPerDirection:MIN_PER_DIRECTION,message:"প্রশিক্ষণের জন্য অন্তত ৪০০টি যাচাইকৃত ফল, প্রতিটি শ্রেণিতে ১২০টি এবং LONG/SHORT উভয় দিকে অন্তত ৬০টি করে নমুনা প্রয়োজন"},model:null};
   }
   const split=Math.floor(usable.length*.8),train=usable.slice(0,split),valid=usable.slice(split);
   const validPos=valid.filter(x=>x.label===1).length,validNeg=valid.length-validPos;
-  if(valid.length<MIN_VALIDATION_SAMPLES||validPos<MIN_VALIDATION_PER_CLASS||validNeg<MIN_VALIDATION_PER_CLASS){
-    return {status:{...base,status:"COLLECTING_VALIDATION_DATA",validationSamples:valid.length,minimumValidationSamples:MIN_VALIDATION_SAMPLES,minimumValidationPerClass:MIN_VALIDATION_PER_CLASS,message:"সময়-অনুযায়ী আলাদা পরীক্ষায় অন্তত ৮০টি নমুনা এবং প্রতিটি শ্রেণিতে ২০টি করে ফল প্রয়োজন"},model:null};
+  const validLong=valid.filter(x=>x.features[0]===1).length,validShort=valid.length-validLong;
+  if(valid.length<MIN_VALIDATION_SAMPLES||validPos<MIN_VALIDATION_PER_CLASS||validNeg<MIN_VALIDATION_PER_CLASS||validLong<MIN_VALIDATION_PER_DIRECTION||validShort<MIN_VALIDATION_PER_DIRECTION){
+    return {status:{...base,status:"COLLECTING_VALIDATION_DATA",validationSamples:valid.length,validationLong:validLong,validationShort:validShort,minimumValidationSamples:MIN_VALIDATION_SAMPLES,minimumValidationPerClass:MIN_VALIDATION_PER_CLASS,minimumValidationPerDirection:MIN_VALIDATION_PER_DIRECTION,message:"সময়-অনুযায়ী পরীক্ষায় অন্তত ৮০টি নমুনা, সঠিক/ভুল উভয় ফল এবং LONG/SHORT উভয় দিকে অন্তত ১২টি করে নমুনা প্রয়োজন"},model:null};
   }
   const validationFit=fit(train.map(x=>x.features),train.map(x=>x.label));
   const validation=metrics(valid.map(x=>x.features),valid.map(x=>x.label),validationFit);
   const improves=validation.logLoss<validation.baselineLogLoss*.99;
-  const passes=validation.balancedAccuracy>=.53&&improves;
+  const bothDirectionsPass=["LONG","SHORT"].every(dir=>validation.byDirection[dir]?.samples>=MIN_VALIDATION_PER_DIRECTION&&validation.byDirection[dir]?.accuracy>=.52);
+  const passes=validation.balancedAccuracy>=.55&&improves&&bothDirectionsPass;
   if(!passes){
-    return {status:{...base,status:"NOT_PROMOTED",validation,minimumBalancedAccuracy:.53,message:"পরীক্ষার ফল উন্নতির প্রমাণ দেয়নি; আগের মডেল অপরিবর্তিত রাখা হবে"},model:null};
+    return {status:{...base,status:"NOT_PROMOTED",validation,minimumBalancedAccuracy:.55,minimumDirectionalAccuracy:.52,message:"সময়-অনুযায়ী পরীক্ষায় সামগ্রিক এবং LONG/SHORT উভয় দিকেই উন্নতির প্রমাণ মেলেনি; মডেল সক্রিয় করা হবে না"},model:null};
   }
   const finalFit=fit(usable.map(x=>x.features),usable.map(x=>x.label));
   return {
-    status:{...base,status:"SHADOW_MODEL_READY",validation,trainingSamples:train.length,validationSamples:valid.length,minimumBalancedAccuracy:.53,message:"সময়-অনুযায়ী পরীক্ষায় baseline-এর চেয়ে উন্নতি পাওয়া গেছে; মডেল শুধু shadow বিশ্লেষণে ব্যবহৃত হবে"},
+    status:{...base,status:"SHADOW_MODEL_READY",validation,trainingSamples:train.length,validationSamples:valid.length,minimumBalancedAccuracy:.55,minimumDirectionalAccuracy:.52,targetPrecisionPct:80,message:"সময়-অনুযায়ী পরীক্ষায় সামগ্রিক এবং LONG/SHORT উভয় দিকের ন্যূনতম মান পাস; মডেল শুধু shadow বিশ্লেষণে ব্যবহৃত হবে, ৮০% লক্ষ্য নিশ্চয়তা নয়"},
     model:{schema:FEATURE_SCHEMA,trainedAt:new Date(now).toISOString(),samples:usable.length,means:finalFit.means,scales:finalFit.scales,weights:finalFit.weights,validation}
   };
 }
