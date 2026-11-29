@@ -1107,6 +1107,7 @@ async function runOne(env, symbol, tf, options = {}) {
       scoreBreakdown:v2Testing.scoreBreakdown,
       featureSnapshot:v2Testing.featureSnapshot,
       brainPrediction:v2Testing.brainPrediction,
+      aiCouncil:v2Testing.aiCouncil,
       evidence:v2Testing.evidence,
       contradictingEvidence:v2Testing.contradictingEvidence,
       entryPrice:candidateEntry, stopLoss:candidateStop,
