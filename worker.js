@@ -1,4 +1,5 @@
 import { evaluateV2 } from "./trading-v2.js";
+import { evaluateRecentLossGuard } from "./decision-guard.js";
 import { trainBrainModel } from "./brain-model.js";
 import { buildDailyReview } from "./brain-review.js";
 import { onRequestGet as fetchMarketResponse } from "./functions/api/market.js";
@@ -987,6 +988,14 @@ async function runOne(env, symbol, tf, options = {}) {
   const needsHigherAgreement=["30m","1h"].includes(tf);
   if(candidate!=="WAIT"&&decision!=="WAIT"&&needsHigherAgreement&&!higherSignals.includes(candidate)){decision="WAIT";decisionReason="উচ্চতর টাইমফ্রেমে একই দিকের সমর্থন নেই; তাই WAIT";}
   if(candidate!=="WAIT"&&decision!=="WAIT"&&hardRisk){decision="WAIT";decisionReason="৪ ঘণ্টার কাঠামোয় বিপরীত দিকের নিশ্চিত ব্রেক; তাই WAIT";}
+  let feedbackGuard={blocked:false,sampleSize:0,wrong:0,reason:null,until:null};
+  if(["LONG","SHORT"].includes(decision)) {
+    try {
+      const feedback=await env.ANALYSIS_KV.get("legacy:feedback:recent:v1","json");
+      feedbackGuard=evaluateRecentLossGuard(feedback?.records,decision,Date.now());
+      if(feedbackGuard.blocked){decision="WAIT";decisionReason=feedbackGuard.reason+"; সাময়িকভাবে নতুন দিকনির্দেশক সিদ্ধান্ত বন্ধ";}
+    } catch(error) { console.warn("Verified-outcome feedback guard unavailable",String(error)); }
+  }
   const analysis={decision,direction:decision==="LONG"?"UPWARD":decision==="SHORT"?"DOWNWARD":"SIDEWAYS",directionalBias:candidate,
     confidenceScore:Math.min(95,Math.round(Math.abs(technical.technicalScore)*100)),
     durationMinutes:({"30m":30,"1h":60,"4h":240}[tf]||30),reason:decisionReason,
@@ -1007,7 +1016,7 @@ async function runOne(env, symbol, tf, options = {}) {
       fourHourContext:market.higherTimeframe?.fourHour||null,riskEngine:market.riskEngine,
       technicalIndicators:{...technical,advancedScore:advanced.advancedScore,regimeFactor:advanced.regimeFactor,entryThreshold:advanced.entryThreshold,marketRegime:advanced.regime,groupAgreement:advanced.agreement,groupDisagreement:advanced.disagreement,indicatorGroups:advanced.groups,advancedComponents:advanced.components,indicatorSets:market.agentIndicatorSets||{}}},
     testing:{ v2: v2Testing },
-    generatedAt:new Date().toISOString(),candleCloseTime:market.candleCloseTime,signalPriceBasis:"confirmed-candle-close",entryPriceBasis:"live-ticker-at-decision",marketSource:data.source,
+    generatedAt:new Date().toISOString(),candleCloseTime:market.candleCloseTime,signalPriceBasis:"confirmed-candle-close",entryPriceBasis:"live-ticker-at-decision",marketSource:data.source,feedbackGuard,
     marketFetchedAt:data.fetchedAt||null,marketTimestamp:data.marketTimestamp||null,inputTimeframe:tf,
     inputCandleCount:market.candles.length,intradayMovement:market.intradayMovement};
   if(options.persist!==false){
@@ -1137,11 +1146,15 @@ async function evaluateMaturedDecisions(env) {
     listAll("v2paper:")
   ]);
   const due = [];
+  const legacyFeedbackRows = [];
   const intervalsForRecords = {"30m":1800000,"1h":3600000,"4h":14400000};
   for (const item of [...legacyKeys, ...v2Keys]) {
     let r;
     try { r = await env.ANALYSIS_KV.get(item.name, "json"); } catch (error) { console.error("Decision ledger read failed", {key:item.name,error:String(error)}); continue; }
     if (!r) r = item.metadata;
+    if (item.name.startsWith("decision:") && r && ["CORRECT","WRONG"].includes(r.outcome)) {
+      legacyFeedbackRows.push({id:r.id||item.name,symbol:r.symbol,timeframe:r.timeframe,decision:r.decision,outcome:r.outcome,decidedAt:r.decidedAt||null,evaluatedAt:r.evaluatedAt||r.decidedAt||null,indicatorSnapshot:r.indicatorSnapshot||null});
+    }
     if (r && (r.decision === "LONG" || r.decision === "SHORT")) {
       // Repair older records whose target was anchored to scheduler runtime.
       const duration = intervalsForRecords[r.timeframe];
@@ -1166,6 +1179,18 @@ async function evaluateMaturedDecisions(env) {
       if (now >= Date.parse(r.expectedEvaluationAt)) due.push({ key: item.name, record: r });
     }
   }
+  // Maintain one compact, bounded feedback summary for the live decision guard.
+  // The full ledger is already being scanned for maturity; this avoids repeated
+  // per-decision KV list scans and only writes when the verified sample changes.
+  legacyFeedbackRows.sort((a,b)=>Date.parse(b.evaluatedAt||b.decidedAt||"")-Date.parse(a.evaluatedAt||a.decidedAt||""));
+  const recentFeedback=legacyFeedbackRows.slice(0,30);
+  const feedbackSignature=recentFeedback.map(x=>x.id+":"+x.outcome+":"+(x.evaluatedAt||"")).join("|");
+  try {
+    const previousFeedback=await env.ANALYSIS_KV.get("legacy:feedback:recent:v1","json");
+    if(feedbackSignature && previousFeedback?.signature!==feedbackSignature) {
+      await env.ANALYSIS_KV.put("legacy:feedback:recent:v1",JSON.stringify({schema:"legacy-feedback-v1",updatedAt:new Date(now).toISOString(),signature:feedbackSignature,records:recentFeedback}),{expirationTtl:60*60*24*12});
+    }
+  } catch(error) { console.error("Legacy feedback summary update failed",String(error)); }
   if (!due.length) return;
   // Use a confirmed historical candle near the target horizon, never a later live ticker quote.
   const symbols = [...new Set(due.map(x => x.record.symbol))];
