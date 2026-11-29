@@ -21,11 +21,11 @@ async function googleAccessToken(serviceAccount){
  if(!response.ok||!body.access_token)throw new Error("Google OAuth failed: "+(body.error_description||body.error||response.status));
  return body.access_token;
 }
-function contextSize(length){
- for(const n of [64,128,256,512,1024,2048,4096,8192,15360])if(length<=n)return n;
- return 15360;
+export function contextSize(length){
+ const supported=[64,128,256,512,1024,2048,4096,8192,15360];
+ return supported.filter(n=>n<=length).at(-1)||0;
 }
-function makeForecastSql(bars,horizon,context){
+export function makeForecastSql(bars,horizon,context){
  const rows=bars.map(x=>"SELECT TIMESTAMP_MILLIS("+Math.trunc(x.time)+") AS ts, "+Number(x.close).toString()+" AS close").join("\nUNION ALL\n");
  return "SELECT * FROM AI.FORECAST((SELECT ts, close FROM ("+rows+") ORDER BY ts), data_col => 'close', timestamp_col => 'ts', model => 'TimesFM 2.5', horizon => "+horizon+", confidence_level => 0.8, context_window => "+context+", output_historical_time_series => FALSE)";
 }
