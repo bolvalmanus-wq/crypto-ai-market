@@ -3,6 +3,7 @@ import { evaluateRecentLossGuard } from "./decision-guard.js";
 import { trainBrainModel } from "./brain-model.js";
 import { buildDailyReview } from "./brain-review.js";
 import { requestGeminiShadowReview } from "./gemini-shadow-review.js";
+import { forecastWithGoogleTimesFM } from "./timesfm-bigquery.js";
 import { onRequestGet as fetchMarketResponse } from "./functions/api/market.js";
 const PAGE_URL = "https://crypto-ai-market.pages.dev";
 
@@ -179,7 +180,51 @@ async function sendSignalPush(env,result) {
   }
 }
 
-async function runBudgetedGeminiShadowReview(env, context) {
+
+async function runBudgetedTimesFM(env,{symbol,timeframe,candleCloseTime,bars}) {
+  if(env.TIMESFM_ENABLED!=="true"||!env.GCP_PROJECT_ID||!env.GCP_SERVICE_ACCOUNT_JSON)return {status:"DISABLED",provider:"GOOGLE_BIGQUERY_TIMESFM",model:"TimesFM 2.5"};
+  const candleId=[symbol,timeframe,candleCloseTime].join(":");
+  const resultKey="brain:timesfm:"+candleId;
+  const cached=await env.ANALYSIS_KV.get(resultKey,"json");
+  if(cached)return cached;
+  const day=new Date().toISOString().slice(0,10),quotaKey="brain:timesfm-daily:"+day;
+  const quota=await env.ANALYSIS_KV.get(quotaKey,"json");
+  const count=Number(quota?.count)||0,limit=Math.max(1,Math.min(24,Number(env.TIMESFM_DAILY_LIMIT)||12));
+  if(count>=limit)return {status:"DAILY_BUDGET_REACHED",provider:"GOOGLE_BIGQUERY_TIMESFM",model:"TimesFM 2.5",limit,mode:"SHADOW_ONLY"};
+  // Reserve before the external call. The per-candle key prevents repeat forecasts.
+  await env.ANALYSIS_KV.put(quotaKey,JSON.stringify({count:count+1,limit,updatedAt:new Date().toISOString()}),{expirationTtl:60*60*48});
+  try {
+    const forecast=await forecastWithGoogleTimesFM(env,{bars,timeframe});
+    await env.ANALYSIS_KV.put(resultKey,JSON.stringify(forecast),{expirationTtl:60*60*24*14});
+    return forecast;
+  } catch(error) {
+    const failed={status:"ERROR",provider:"GOOGLE_BIGQUERY_TIMESFM",model:"TimesFM 2.5",reason:String(error?.message||error).slice(0,220),mode:"SHADOW_ONLY",evaluatedAt:new Date().toISOString()};
+    await env.ANALYSIS_KV.put(resultKey,JSON.stringify(failed),{expirationTtl:60*60*6});
+    console.warn("Google TimesFM shadow forecast failed",failed.reason);
+    return failed;
+  }
+}
+function attachTimesFMShadowForecast(v2Testing,forecast) {
+  if(!v2Testing?.aiCouncil||!forecast)return;
+  v2Testing.aiCouncil.forecast={...(v2Testing.aiCouncil.forecast||{}),timesfm:forecast};
+  const specialist=v2Testing.aiCouncil.agents?.find(x=>x.name==="STATISTICAL_FORECAST_ANALYST");
+  if(forecast.status==="OK"&&specialist){
+    specialist.vote=forecast.direction;
+    specialist.score=Math.min(100,Math.abs(Number(forecast.changePct)||0)*100);
+    specialist.evidence=["Google TimesFM 2.5 forecast from BigQuery ML", "Forecast direction only; not a win probability"];
+  }
+  const agents=v2Testing.aiCouncil.agents||[];
+  const active=agents.filter(x=>x.vote==="LONG"||x.vote==="SHORT");
+  const longs=active.filter(x=>x.vote==="LONG").length,shorts=active.filter(x=>x.vote==="SHORT").length;
+  v2Testing.aiCouncil.activeAgents=active.length;
+  v2Testing.aiCouncil.longVotes=longs;
+  v2Testing.aiCouncil.shortVotes=shorts;
+  v2Testing.aiCouncil.consensus=longs===shorts?"NEUTRAL":longs>shorts?"LONG":"SHORT";
+  v2Testing.aiCouncil.agreementPct=active.length?Math.round(Math.max(longs,shorts)/active.length*100):0;
+  v2Testing.featureSnapshot.aiCouncil=v2Testing.aiCouncil;
+  v2Testing.featureSnapshot.timesfmForecast=forecast;
+}
+\nasync function runBudgetedGeminiShadowReview(env, context) {
   if(env.GEMINI_SHADOW_ENABLED!=="true"||!env.GEMINI_API_KEY||!env.GEMINI_MODEL)return null;
   if(!["LONG","SHORT"].includes(context.technicalDecision))return null;
   const candleId=[context.symbol,context.timeframe,context.candleCloseTime].join(":");
@@ -1036,6 +1081,14 @@ async function runOne(env, symbol, tf, options = {}) {
   try{brainModel=await env.ANALYSIS_KV.get("brain:model:v1","json");}
   catch(error){console.warn("Shadow brain model unavailable",String(error));}
   const v2Testing = evaluateV2({ symbol, timeframe: tf, data: v2Data, market, now: Date.now(), accountEquity: null, config: { riskPct: 0.5, maxSpreadPct: 0.10, atrStopMultiple: 1.5 }, brainModel });
+  let timesfmForecast=null;
+  try {
+    if(["LONG","SHORT"].includes(v2Testing.featureSnapshot?.candidateDirection)) {
+      timesfmForecast=await runBudgetedTimesFM(env,{symbol,timeframe:tf,candleCloseTime:market.candleCloseTime||v2Testing.createdAt,bars:v2Data?.candles?.[tf]||[]});
+      attachTimesFMShadowForecast(v2Testing,timesfmForecast);
+    }
+  } catch(error) { console.warn("TimesFM integration wrapper failed",String(error)); }
+
   let geminiShadowReview=null;
   try {
     geminiShadowReview=await runBudgetedGeminiShadowReview(env,{
@@ -1146,6 +1199,7 @@ async function runOne(env, symbol, tf, options = {}) {
       brainPrediction:v2Testing.brainPrediction,
       aiCouncil:v2Testing.aiCouncil,
       geminiShadowReview,
+      timesfmForecast,
       evidence:v2Testing.evidence,
       contradictingEvidence:v2Testing.contradictingEvidence,
       entryPrice:candidateEntry, stopLoss:candidateStop,
