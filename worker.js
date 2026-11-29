@@ -992,7 +992,7 @@ async function runOne(env, symbol, tf, options = {}) {
   if(["LONG","SHORT"].includes(decision)) {
     try {
       const feedback=await env.ANALYSIS_KV.get("legacy:feedback:recent:v1","json");
-      feedbackGuard=evaluateRecentLossGuard(feedback?.records,decision,Date.now());
+      feedbackGuard=evaluateRecentLossGuard(feedback?.records,decision,Date.now(),{symbol,timeframe:tf,regime:advanced.regime});
       if(feedbackGuard.blocked){decision="WAIT";decisionReason=feedbackGuard.reason+"; সাময়িকভাবে নতুন দিকনির্দেশক সিদ্ধান্ত বন্ধ";}
     } catch(error) { console.warn("Verified-outcome feedback guard unavailable",String(error)); }
   }
@@ -1043,6 +1043,9 @@ async function runOne(env, symbol, tf, options = {}) {
         adx: Number(technical.adx),
         macdHistogram: Number(technical.macdHistogram),
         relativeVolume: Number(technical.relativeVolume),
+        regime: advanced.regime,
+        groupAgreement: advanced.agreement,
+        groupDisagreement: advanced.disagreement,
         components: { ...advanced.components }
       },
       entryPrice: Number(market.ticker.last),
@@ -1183,7 +1186,7 @@ async function evaluateMaturedDecisions(env) {
   // The full ledger is already being scanned for maturity; this avoids repeated
   // per-decision KV list scans and only writes when the verified sample changes.
   legacyFeedbackRows.sort((a,b)=>Date.parse(b.evaluatedAt||b.decidedAt||"")-Date.parse(a.evaluatedAt||a.decidedAt||""));
-  const recentFeedback=legacyFeedbackRows.slice(0,30);
+  const recentFeedback=legacyFeedbackRows.slice(0,60);
   const feedbackSignature=recentFeedback.map(x=>x.id+":"+x.outcome+":"+(x.evaluatedAt||"")).join("|");
   try {
     const previousFeedback=await env.ANALYSIS_KV.get("legacy:feedback:recent:v1","json");
