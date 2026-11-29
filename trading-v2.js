@@ -1,6 +1,7 @@
 // Trading Analysis Software V2 — isolated research engine.
 // This module never places orders and never changes the legacy decision.
 import { predictBrainModel } from "./brain-model.js";
+import { runAICouncil } from "./ai-council.js";
 const FRAMES = { "30m":1800000,"1h":3600000,"4h":14400000 };
 const clamp=(x,a=0,b=100)=>Math.max(a,Math.min(b,x));
 const finite=x=>x!==null&&x!==undefined&&x!==""&&Number.isFinite(Number(x));
@@ -235,6 +236,8 @@ function evaluateV2({symbol,timeframe,data,market,now=Date.now(),accountEquity=n
       entry:featureRow(se)
     }
   };
+  const aiCouncil=runAICouncil(featureSnapshot);
+  featureSnapshot.aiCouncil=aiCouncil;
   const brainPrediction=predictBrainModel(brainModel,{symbol,timeframe,strategy:selected?selected[0].toUpperCase():"NONE",featureSnapshot});
   return {
     version:"V2",mode:"TESTING_ONLY",liveTrading:false,symbol,timeframe,
@@ -254,6 +257,7 @@ function evaluateV2({symbol,timeframe,data,market,now=Date.now(),accountEquity=n
     // Immutable, compact feature vector for later supervised calibration.
     // These are raw observations, not probabilities or learned weights.
     featureSnapshot,
+    aiCouncil,
     brainPrediction,
     createdAt:new Date(now).toISOString()
   };
