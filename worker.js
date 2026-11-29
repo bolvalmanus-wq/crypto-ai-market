@@ -1349,7 +1349,12 @@ async function trainV2Brain(env){
   }
   const trained=trainBrainModel(records,Date.now());
   const previous=await env.ANALYSIS_KV.get("brain:model:v1","json");
-  const status={...trained.status,activeModelAvailable:!!(trained.model||previous),activeModelTrainedAt:trained.model?.trainedAt||previous?.trainedAt||null,recordsScanned:selected.length};
+  const previousCompatible=previous?.schema==="v2-brain-features-2";
+  if(previous&&!previousCompatible&&!trained.model)await env.ANALYSIS_KV.delete("brain:model:v1");
+  const status={...trained.status,modelSchema:"v2-brain-features-2",
+    activeModelAvailable:!!(trained.model||previousCompatible),
+    activeModelTrainedAt:trained.model?.trainedAt||(previousCompatible?previous.trainedAt:null),
+    recordsScanned:selected.length};
   if(trained.model)await env.ANALYSIS_KV.put("brain:model:v1",JSON.stringify(trained.model),{expirationTtl:60*60*24*60});
   await env.ANALYSIS_KV.put("brain:status:v1",JSON.stringify(status),{expirationTtl:60*60*24*60});
   console.log("V2 shadow brain training",status);
@@ -1687,10 +1692,16 @@ export default {
       catch(error){console.error("Daily brain post-mortem failed",String(error));}
     }
     if(minute===17){
-      let brainStatus=null;
-      try{brainStatus=await env.ANALYSIS_KV.get("brain:status:v1","json");}catch(_){}
-      // Bootstrap as soon as the new ledger is deployed, then refresh every six hours.
-      if(!brainStatus||scheduledDate.getUTCHours()%6===0){
+      let brainStatus=null,brainModel=null;
+      try{
+        [brainStatus,brainModel]=await Promise.all([
+          env.ANALYSIS_KV.get("brain:status:v1","json"),
+          env.ANALYSIS_KV.get("brain:model:v1","json")
+        ]);
+      }catch(_){}
+      // Re-train immediately when the feature schema changes, then refresh every six hours.
+      const brainSchemaMismatch=!!brainModel&&brainModel.schema!=="v2-brain-features-2";
+      if(!brainStatus||brainSchemaMismatch||scheduledDate.getUTCHours()%6===0){
         try{await trainV2Brain(env);}
         catch(error){console.error("V2 shadow brain training failed",String(error));}
       }
