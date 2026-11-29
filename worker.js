@@ -2,6 +2,7 @@ import { evaluateV2 } from "./trading-v2.js";
 import { evaluateRecentLossGuard } from "./decision-guard.js";
 import { trainBrainModel } from "./brain-model.js";
 import { buildDailyReview } from "./brain-review.js";
+import { requestGeminiShadowReview } from "./gemini-shadow-review.js";
 import { onRequestGet as fetchMarketResponse } from "./functions/api/market.js";
 const PAGE_URL = "https://crypto-ai-market.pages.dev";
 
@@ -177,6 +178,33 @@ async function sendSignalPush(env,result) {
     }catch(error){console.error("Push quota/deduplication state write failed",String(error));}
   }
 }
+
+async function runBudgetedGeminiShadowReview(env, context) {
+  if(env.GEMINI_SHADOW_ENABLED!=="true"||!env.GEMINI_API_KEY||!env.GEMINI_MODEL)return null;
+  if(!["LONG","SHORT"].includes(context.technicalDecision))return null;
+  const candleId=[context.symbol,context.timeframe,context.candleCloseTime].join(":");
+  const reviewKey="brain:gemini-review:"+candleId;
+  const existing=await env.ANALYSIS_KV.get(reviewKey,"json");
+  if(existing)return existing;
+  const day=new Date().toISOString().slice(0,10),quotaKey="brain:gemini-daily:"+day;
+  const quota=await env.ANALYSIS_KV.get(quotaKey,"json");
+  const count=Number(quota?.count)||0;
+  const limit=6;
+  if(count>=limit)return {status:"DAILY_BUDGET_REACHED",limit,mode:"SHADOW_ONLY"};
+  // Reserve quota before external call to prevent parallel cron runs from overspending.
+  await env.ANALYSIS_KV.put(quotaKey,JSON.stringify({count:count+1,limit,updatedAt:new Date().toISOString()}),{expirationTtl:60*60*48});
+  try {
+    const review=await requestGeminiShadowReview(env,context);
+    await env.ANALYSIS_KV.put(reviewKey,JSON.stringify(review),{expirationTtl:60*60*24*30});
+    return review;
+  } catch(error) {
+    const failed={status:"ERROR",mode:"SHADOW_ONLY",reason:String(error?.message||error).slice(0,180),reviewedAt:new Date().toISOString()};
+    await env.ANALYSIS_KV.put(reviewKey,JSON.stringify(failed),{expirationTtl:60*60*24*7});
+    console.warn("Gemini shadow review failed",failed.reason);
+    return failed;
+  }
+}
+
 const INTERVALS = { "30m": 30 * 60 * 1000, "1h": 60 * 60 * 1000, "4h": 4 * 60 * 60 * 1000 };
 
 function ema(values, period) {
@@ -1008,6 +1036,15 @@ async function runOne(env, symbol, tf, options = {}) {
   try{brainModel=await env.ANALYSIS_KV.get("brain:model:v1","json");}
   catch(error){console.warn("Shadow brain model unavailable",String(error));}
   const v2Testing = evaluateV2({ symbol, timeframe: tf, data: v2Data, market, now: Date.now(), accountEquity: null, config: { riskPct: 0.5, maxSpreadPct: 0.10, atrStopMultiple: 1.5 }, brainModel });
+  let geminiShadowReview=null;
+  try {
+    geminiShadowReview=await runBudgetedGeminiShadowReview(env,{
+      symbol,timeframe:tf,candleCloseTime:market.candleCloseTime||null,
+      technicalDecision:v2Testing.featureSnapshot?.candidateDirection||"NO TRADE",
+      forecast:v2Testing.aiCouncil?.forecast||null,council:v2Testing.aiCouncil||null
+    });
+  } catch(error) { console.warn("Gemini shadow review wrapper failed",String(error)); }
+
   const result={symbol,timeframe:tf,provider:"Indicator Engine Only · AI Disabled",
     model:"EMA/RSI/MACD/ADX + Ichimoku/SAR/Supertrend/Donchian/OBV/MFI/ROC",analysis,
     debate:{status:"INDICATOR_ONLY",screening:{reviewed:true,reason:"AI সম্পূর্ণ বন্ধ; সব সিদ্ধান্ত গাণিতিক ইন্ডিকেটর থেকে"},
@@ -1108,6 +1145,7 @@ async function runOne(env, symbol, tf, options = {}) {
       featureSnapshot:v2Testing.featureSnapshot,
       brainPrediction:v2Testing.brainPrediction,
       aiCouncil:v2Testing.aiCouncil,
+      geminiShadowReview,
       evidence:v2Testing.evidence,
       contradictingEvidence:v2Testing.contradictingEvidence,
       entryPrice:candidateEntry, stopLoss:candidateStop,
