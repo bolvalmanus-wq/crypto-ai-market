@@ -1,4 +1,5 @@
 // Multi-specialist decision council for V2 shadow research only.
+import { forecastMarket } from "./forecast-engine.js";
 // These are deterministic, auditable agents—not external LLM calls or win probabilities.
 const sign = value => value > 0 ? 1 : value < 0 ? -1 : 0;
 const clamp = (value, min=-1, max=1) => Math.max(min, Math.min(max, value));
@@ -27,7 +28,8 @@ export function runAICouncil(snapshot) {
   const volume=Number(entry.relativeVolume);
   const volumeBias=Number.isFinite(volume)&&volume>=1.15?sign(Number(entry.candleBodyPct))*Math.min(1,(volume-1)/1.5):0;
   const structureBias=clamp(sign(Number(entry.donchianDistancePct))*.45+sign(Number(entry.closePosition))*.25+sign(Number(entry.ema20GapPct))*.30);
-  const forecastBias=clamp(frameBias(f4)*.5+frameBias(f1)*.3+frameBias(f30)*.2);
+  const forecast=forecastMarket(frames);
+  const forecastBias=forecast.available?forecast.score:0;
   const atrPct=Number(entry.atrPct),atrRank=Number(entry.atrPercentile),chop=Number(entry.choppiness);
   const highRisk=(Number.isFinite(atrRank)&&atrRank>=90)||(Number.isFinite(atrPct)&&atrPct>=2.5);
   const sideways=Number.isFinite(chop)&&chop>=61.8;
@@ -36,7 +38,7 @@ export function runAICouncil(snapshot) {
     agent("MOMENTUM_ANALYST",momentumBias,["RSI","DI momentum","VWAP distance","confirmed candle body"]),
     agent("VOLUME_ANALYST",volumeBias,["Relative volume","directional candle pressure"]),
     agent("MARKET_STRUCTURE_ANALYST",structureBias,["Donchian position","candle close position","EMA20 distance"]),
-    agent("STATISTICAL_FORECAST_ANALYST",forecastBias,["multi-timeframe trend persistence proxy; not TimesFM"])
+    agent("STATISTICAL_FORECAST_ANALYST",forecastBias,["4H/1H/30M statistical forecast baseline; not TimesFM"])
   ];
   const active=agents.filter(x=>x.vote!=="NEUTRAL");
   const longs=active.filter(x=>x.vote==="LONG").length, shorts=active.filter(x=>x.vote==="SHORT").length;
@@ -49,5 +51,5 @@ export function runAICouncil(snapshot) {
   if(conflict)vetoReasons.push("বিশেষজ্ঞদের মধ্যে LONG/SHORT মতবিরোধ আছে");
   return {schema:"shadow-ai-council-v1",mode:"SHADOW_ONLY",available:true,consensus,agreementPct,
     activeAgents:active.length,longVotes:longs,shortVotes:shorts,conflict,highRisk,sideways,
-    vetoReasons,agents,confidenceMeaning:"বিশেষজ্ঞদের সম্মতির স্কোর; calibrated win probability নয়"};
+    vetoReasons,forecast,agents,confidenceMeaning:"বিশেষজ্ঞদের সম্মতির স্কোর; calibrated win probability নয়"};
 }
