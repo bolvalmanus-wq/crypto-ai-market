@@ -36,7 +36,7 @@ test("does not use outcomes older than 24 hours",()=>{
 });
 
 test("scopes a losing streak to the same symbol, timeframe and regime",()=>{
- const scoped=outcomes(["WRONG","WRONG","WRONG","WRONG","WRONG","WRONG"]).map(r=>({...r,symbol:"BTC",timeframe:"30m",indicatorSnapshot:{regime:"SIDEWAYS"}}));
+ const scoped=rows(["WRONG","WRONG","WRONG","WRONG","WRONG","WRONG"]).map(r=>({...r,symbol:"BTC",timeframe:"30m",indicatorSnapshot:{regime:"SIDEWAYS"}}));
  assert.equal(evaluateRecentLossGuard(scoped,"SHORT",now,{symbol:"BTC",timeframe:"30m",regime:"SIDEWAYS"}).blocked,true);
  assert.equal(evaluateRecentLossGuard(scoped,"SHORT",now,{symbol:"SOL",timeframe:"30m",regime:"SIDEWAYS"}).blocked,false);
  assert.equal(evaluateRecentLossGuard(scoped,"SHORT",now,{symbol:"BTC",timeframe:"1h",regime:"SIDEWAYS"}).blocked,false);
