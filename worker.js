@@ -1904,7 +1904,7 @@ export default {
       });
       if(Number(backfill?.stored)>=400){
         const checkpoint=Number(await env.ANALYSIS_KV.get("brain:history:trained-count"))||0;
-        if(backfill.stored===400||backfill.stored>=checkpoint+100||(backfill.status==="COMPLETE"&&checkpoint<backfill.stored)){
+        if(checkpoint===0||backfill.stored>=checkpoint+100||(backfill.status==="COMPLETE"&&checkpoint<backfill.stored)){
           await trainV2Brain(env);
           await env.ANALYSIS_KV.put("brain:history:trained-count",String(backfill.stored),{expirationTtl:60*60*24*30});
         }
