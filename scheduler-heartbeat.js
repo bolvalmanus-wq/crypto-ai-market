@@ -1,5 +1,5 @@
 // Durable scheduler heartbeat policy. Five-minute cadence uses 288 KV writes/day.
-// The eight-minute freshness window allows normal execution jitter but detects
+// The seven-minute freshness window allows normal execution jitter but detects
 // a genuinely missed scheduler for more than one full interval.
 export const SCHEDULER_HEARTBEAT_INTERVAL_MINUTES = 5;
 export const SCHEDULER_HEARTBEAT_STALE_AFTER_SECONDS = 420;
