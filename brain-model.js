@@ -1,6 +1,7 @@
 // Lightweight, interpretable supervised-learning brain for V2 paper-trade research.
 // It never authorizes or changes production LONG/SHORT decisions.
-const FEATURE_SCHEMA="v2-brain-features-6";\nconst MODEL_SYMBOLS=["BTC","ETH","SOL","XRP"];
+const FEATURE_SCHEMA="v2-brain-features-6";
+const MODEL_SYMBOLS=["BTC","ETH","SOL","XRP"];
 // Promote only after a larger, balanced, chronological evidence set.
 const MIN_TRAINING_SAMPLES=400;
 const MIN_PER_CLASS=120;
