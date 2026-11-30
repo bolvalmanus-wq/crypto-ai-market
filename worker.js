@@ -1597,7 +1597,8 @@ export default {
       const historicalError=await env.ANALYSIS_KV.get("brain:history:last-error","json");
       const latestDiagnostic=await env.ANALYSIS_KV.get("brain:last-diagnostic-scan","json");
       if(!scanDiagnostics.attempted&&latestDiagnostic?.results)scanDiagnostics={attempted:false,results:latestDiagnostic.results,errors:latestDiagnostic.results.filter(x=>!x.ok),lastAttemptAt:latestDiagnostic.startedAt};
-      return Response.json({status,modelAvailable:!!model,modelTrainedAt:model?.trainedAt||null,modelSamples:model?.samples||0,mode:"SHADOW_ONLY",liveDecisionImpact:false,historicalBackfill,historicalBootstrap,historicalError:historicalError||null,liveBrainIntegration:{mode:"VALIDATION_GATED_VETO_ONLY",liveDecisionImpact:isValidatedLiveBrain(model),modelValidated:isValidatedLiveBrain(model),canCreateSignal:false,canPlaceOrders:false},scanDiagnostics,ledger,directionalAudit},{headers:{"Cache-Control":"no-store"}});
+      const liveBrainValidated=isValidatedLiveBrain(model);
+      return Response.json({status,modelAvailable:!!model,modelTrainedAt:model?.trainedAt||null,modelSamples:model?.samples||0,mode:liveBrainValidated?"VALIDATED_LIVE_VETO":"SHADOW_ONLY",liveDecisionImpact:liveBrainValidated,historicalBackfill,historicalBootstrap,historicalError:historicalError||null,liveBrainIntegration:{mode:"VALIDATION_GATED_VETO_ONLY",liveDecisionImpact:liveBrainValidated,modelValidated:liveBrainValidated,requiredTrainingSamples:4000,canCreateSignal:false,canPlaceOrders:false},scanDiagnostics,ledger,directionalAudit},{headers:{"Cache-Control":"no-store"}});
     }
     if (request.method === "GET" && url.pathname === "/scheduler/heartbeat") {
       if (!env.ANALYSIS_KV) return Response.json({ ok:false, status:"UNAVAILABLE", error:"ANALYSIS_KV binding is missing" }, { status:503, headers:{"Cache-Control":"no-store"} });
