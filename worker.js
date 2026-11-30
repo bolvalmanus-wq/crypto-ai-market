@@ -5,6 +5,7 @@ import { buildDailyReview } from "./brain-review.js";
 import { requestGeminiShadowReview } from "./gemini-shadow-review.js";
 import { forecastWithGoogleTimesFM } from "./timesfm-bigquery.js";
 import { shouldPersistSchedulerHeartbeat, SCHEDULER_HEARTBEAT_STALE_AFTER_SECONDS } from "./scheduler-heartbeat.js";
+import { runHistoricalBrainBackfill } from "./historical-brain-backfill.js";
 import { onRequestGet as fetchMarketResponse } from "./functions/api/market.js";
 const PAGE_URL = "https://crypto-ai-market.pages.dev";
 
@@ -1429,10 +1430,14 @@ async function trainV2Brain(env){
   if(!env.ANALYSIS_KV)return;
   const keys=[];let cursor;
   do{
-    const page=await env.ANALYSIS_KV.list({prefix:"v2paper:",limit:1000,...(cursor?{cursor}:{})});
-    keys.push(...(page.keys||[]));
-    cursor=page.list_complete?undefined:page.cursor;
-  }while(cursor);
+    for(const prefix of ["v2paper:","v2history:"]){
+    let prefixCursor;
+    do{
+      const page=await env.ANALYSIS_KV.list({prefix,limit:1000,...(prefixCursor?{cursor:prefixCursor}:{})});
+      keys.push(...(page.keys||[]));
+      prefixCursor=page.list_complete?undefined:page.cursor;
+    }while(prefixCursor);
+  }
   keys.sort((a,b)=>(Date.parse(b.metadata?.decidedAt||"")||0)-(Date.parse(a.metadata?.decidedAt||"")||0));
   const selected=keys.slice(0,2000),records=[];
   for(let offset=0;offset<selected.length;offset+=50){
@@ -1443,9 +1448,10 @@ async function trainV2Brain(env){
   }
   const trained=trainBrainModel(records,Date.now());
   const previous=await env.ANALYSIS_KV.get("brain:model:v1","json");
-  const previousCompatible=previous?.schema==="v2-brain-features-2";
+  const previousCompatible=previous?.schema==="v2-brain-features-3";
   if(previous&&!previousCompatible&&!trained.model)await env.ANALYSIS_KV.delete("brain:model:v1");
-  const status={...trained.status,modelSchema:"v2-brain-features-2",
+  const historicalRecords=selected.filter(x=>String(x.name).startsWith("v2history:")).length;
+  const status={...trained.status,modelSchema:"v2-brain-features-3",historicalRecords,
     activeModelAvailable:!!(trained.model||previousCompatible),
     activeModelTrainedAt:trained.model?.trainedAt||(previousCompatible?previous.trainedAt:null),
     recordsScanned:selected.length};
@@ -1794,7 +1800,7 @@ export default {
         ]);
       }catch(_){}
       // Re-train immediately when the feature schema changes, then refresh every six hours.
-      const brainSchemaMismatch=!!brainModel&&brainModel.schema!=="v2-brain-features-2";
+      const brainSchemaMismatch=!!brainModel&&brainModel.schema!=="v2-brain-features-3";
       if(!brainStatus||brainSchemaMismatch||scheduledDate.getUTCHours()%6===0){
         try{await trainV2Brain(env);}
         catch(error){console.error("V2 shadow brain training failed",String(error));}
@@ -1881,6 +1887,15 @@ export default {
     }
     if (failed.length) console.error("Scheduled analysis failures:", failed.map(x => String(x.reason)));
     console.log("Scheduled analysis finished", { scheduledTime: controller.scheduledTime, success: successful.length, failed: failed.length, persistedSymbols: minute % 5 === 0 ? 2 : 0 });
+    // Backfill a small number of historical V2 samples per tick. This is
+    // isolated from live decisions and uses public Bybit linear-perpetual klines.
+    try{
+      const backfill=await runHistoricalBrainBackfill(env,evaluateV2,Date.now());
+      if(backfill?.stored)console.log("Historical V2 brain backfill",{
+        status:backfill.status,scanned:backfill.scanned,stored:backfill.stored,
+        correct:backfill.correct,wrong:backfill.wrong,unverified:backfill.unverified
+      });
+    }catch(error){console.warn("Historical V2 brain backfill paused; live analysis unaffected",String(error));}
     if (shouldPersistHeartbeat) {
       try {
         if (env.ANALYSIS_KV) {
