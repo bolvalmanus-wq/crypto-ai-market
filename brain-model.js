@@ -1,6 +1,6 @@
 // Lightweight, interpretable supervised-learning brain for V2 paper-trade research.
 // It never authorizes or changes production LONG/SHORT decisions.
-const FEATURE_SCHEMA="v2-brain-features-2";
+const FEATURE_SCHEMA="v2-brain-features-3";
 // Promote only after a larger, balanced, chronological evidence set.
 const MIN_TRAINING_SAMPLES=400;
 const MIN_PER_CLASS=120;
@@ -31,6 +31,7 @@ export function brainFeatures(record){
     snap.regime==="STRONG_BEARISH"?1:0,
     snap.regime==="SIDEWAYS"?1:0,
     snap.regime==="MIXED"?1:0,
+    Number.isFinite(Number(snap.spreadPct))?1:0,
     clamp(num(snap.spreadPct)*10,0,5)
   ];
   for(const tf of ["4h","1h","30m","entry"]){
