@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {normalizeBybitKlines,classifyHistoricalOutcome,mapWithConcurrency} from "../historical-brain-backfill.js";
+import {normalizeBybitKlines,classifyHistoricalOutcome,mapWithConcurrency,historicalStrategyCandidates} from "../historical-brain-backfill.js";
 
 test("normalizes Bybit candles in chronological order and drops incomplete/invalid rows",()=>{
  const now=20_000_000;
@@ -43,4 +43,23 @@ test("historical download pool never exceeds its concurrency limit and preserves
  });
  assert.equal(maximum,2);
  assert.deepEqual(values,[2,4,6,8,10]);
+});
+
+test("replay creates separate verified candidates for every active V2 strategy",()=>{
+ const frame={valid:true,atr:1,traderIntelligence:{schema:"trader-intelligence-v1",valid:true}};
+ const result={
+  selectedStrategy:"TREND",
+  featureSnapshot:{schema:"v2-shadow-features-1",candidateDirection:"LONG",frames:{"4h":frame,"1h":frame,"30m":frame,entry:frame}},
+  strategies:{
+   trend:{direction:1,score:78},
+   breakout:{direction:-1,score:82},
+   range:{direction:0,score:0},
+   reversal:{direction:1,score:84},
+   momentum:{direction:0,score:0}
+  }
+ };
+ const candidates=historicalStrategyCandidates(result);
+ assert.deepEqual(candidates.map(x=>[x.strategy,x.direction]),[["TREND",1],["BREAKOUT",-1],["REVERSAL",1]]);
+ assert.equal(candidates[1].featureSnapshot.candidateDirection,"SHORT");
+ assert.equal(candidates[1].featureSnapshot.selectedStrategy,"BREAKOUT");
 });
