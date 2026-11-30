@@ -29,8 +29,17 @@ const fmt=n=>n===null||n===undefined||!Number.isFinite(Number(n))?"—":Number(n
 const labels={ALL:"সব সিদ্ধান্ত",BTC_LONG:"BTC LONG",BTC_SHORT:"BTC SHORT",SOL_LONG:"SOL LONG",SOL_SHORT:"SOL SHORT",LONG:"সব LONG",SHORT:"সব SHORT",CORRECT:"সঠিক সিদ্ধান্ত",WRONG:"ভুল সিদ্ধান্ত",PENDING:"অপেক্ষমাণ"};
 function moscowToday(){const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());return p.find(x=>x.type==="year").value+"-"+p.find(x=>x.type==="month").value+"-"+p.find(x=>x.type==="day").value}
 function shiftDate(value,n){const [y,m,d]=value.split("-").map(Number);return new Date(Date.UTC(y,m-1,d+n)).toISOString().slice(0,10)}
-const today=moscowToday(),minDate=shiftDate(today,-44);
+let today=moscowToday(),minDate=shiftDate(today,-44);
 $("selectedDate").max=today;$("selectedDate").min=minDate;$("selectedDate").value=today;
+function updateCalendar(){
+ const current=moscowToday();
+ if(current!==today){
+  today=current;minDate=shiftDate(today,-44);
+  $("selectedDate").max=today;$("selectedDate").min=minDate;
+  $("selectedDate").value=today;data=null;active="ALL";
+  load();
+ }
+}
 function updateDateButtons(){const d=$("selectedDate").value;$("prevDay").disabled=d<=minDate;$("nextDay").disabled=d>=today}
 function shiftDay(n){const d=shiftDate($("selectedDate").value,n);if(d>=minDate&&d<=today){$("selectedDate").value=d;load()}}
 function buttons(s){
@@ -76,5 +85,5 @@ async function load(){
   $("stamp").textContent="সর্বশেষ আপডেট: "+new Date(d.generatedAt).toLocaleString("bn-BD",{timeZone:"Europe/Moscow"})+" · শুধু নির্বাচিত দিনের তালিকা";
  }catch(e){data=null;renderUnavailable("সার্ভার থেকে তথ্য পাওয়া যায়নি: "+e.message);$("stamp").textContent="তথ্য লোড ব্যর্থ: "+e.message}
 }
-load();setInterval(load,60000);
+load();setInterval(()=>{updateCalendar();if($("selectedDate").value===today)load()},60000);
 </script></body></html>
