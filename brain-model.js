@@ -1,6 +1,6 @@
 // Lightweight, interpretable supervised-learning brain for V2 paper-trade research.
 // It never authorizes or changes production LONG/SHORT decisions.
-const FEATURE_SCHEMA="v2-brain-features-6";
+const FEATURE_SCHEMA="v2-brain-features-7";
 const MODEL_SYMBOLS=["BTC","ETH","SOL","XRP"];
 // Promote only after a larger, balanced, chronological evidence set.
 const MIN_TRAINING_SAMPLES=400;
@@ -76,6 +76,11 @@ export function brainFeatures(record){
     out.push((Number(im.bullishFvg)-Number(im.bearishFvg))*dir,clamp(num(im.fvgSizePct),0,5));
     out.push(clamp(num(vol.relativeVolume)/3,0,3),clamp(num(vol.volumePressureProxy)*dir,-1,1),clamp(num(vol.obvSlope)*dir,-1,1));
     out.push(avail.tradeDelta?clamp(num(vol.realDeltaPct)*dir,-1,1):0,Number(avail.tradeDelta===true));
+    // Recent exchange taker-flow state and price/delta divergence, learned only
+    // against matured outcomes. These are flow observations, not probabilities.
+    out.push(avail.tradeDelta?clamp(num(vol.realDeltaPct),-1,1):0,
+      vol.orderFlowDivergence==="BUY_PRICE_SELL_DELTA"?1:vol.orderFlowDivergence==="SELL_PRICE_BUY_DELTA"?-1:0,
+      vol.takerFlowState==="BUYERS_AGGRESSIVE"?1:vol.takerFlowState==="SELLERS_AGGRESSIVE"?-1:0);
     out.push(clamp(num(vlt.atrPct),0,5),clamp(num(vlt.realizedVolPct),0,5),clamp(num(vlt.efficiencyRatio),0,1),clamp(num(vlt.rangePosition)*dir,-1,1));
     out.push(clamp(num(exe.vwapDistancePct)*dir,-5,5),avail.orderbook?clamp(num(exe.orderbookImbalance)*dir,-1,1):0,Number(avail.orderbook===true));
     out.push(avail.orderbook?clamp(num(exe.spreadPct),0,2):0);
