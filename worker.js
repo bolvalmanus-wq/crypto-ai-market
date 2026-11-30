@@ -554,13 +554,15 @@ function calculateAgentIndicatorSets(market){
   const buy=Number.isFinite(Number(trades.buyVolume))?Number(trades.buyVolume):null;
   const sell=Number.isFinite(Number(trades.sellVolume))?Number(trades.sellVolume):null;
   const tradeDelta=buy!==null&&sell!==null&&buy+sell>0?(buy-sell)/(buy+sell):null;
-  const oiRows=derivatives.openInterest30m||derivatives.openInterest1h||[];
-  const oiChange=Array.isArray(oiRows)&&oiRows.length>=2&&Number(oiRows[0]?.value)>0
+  // Exchange APIs may return newest-first; sort by timestamp before comparing endpoints.
+  const chronological=rows=>Array.isArray(rows)?rows.slice().sort((a,b)=>Number(a?.time)-Number(b?.time)):[];
+  const oiRows=chronological(derivatives.openInterest30m?.length?derivatives.openInterest30m:derivatives.openInterest1h);
+  const oiChange=oiRows.length>=2&&Number(oiRows[0]?.value)>0
     ? Number(oiRows.at(-1)?.value)/Number(oiRows[0].value)-1:null;
-  const fundingRows=derivatives.fundingHistory||[];
-  const funding=Number.isFinite(Number(fundingRows.at?.(-1)?.rate))?Number(fundingRows.at(-1).rate):null;
-  const ratioRows=derivatives.longShort30m||derivatives.longShort1h||[];
-  const longRatio=Array.isArray(ratioRows)&&ratioRows.length&&Number.isFinite(Number(ratioRows.at(-1)?.long))
+  const fundingRows=chronological(derivatives.fundingHistory);
+  const funding=Number.isFinite(Number(fundingRows.at(-1)?.rate))?Number(fundingRows.at(-1).rate):null;
+  const ratioRows=chronological(derivatives.longShort30m?.length?derivatives.longShort30m:derivatives.longShort1h);
+  const longRatio=ratioRows.length&&Number.isFinite(Number(ratioRows.at(-1)?.long))
     ?Number(ratioRows.at(-1).long):null;
   const flowParts=[];
   if(tradeDelta!==null)flowParts.push({value:Math.max(-1,Math.min(1,tradeDelta*3)),weight:.42});
