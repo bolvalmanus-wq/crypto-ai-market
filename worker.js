@@ -1750,7 +1750,7 @@ export default {
       }
     }
     if (url.pathname === "/v2/status" && request.method === "GET") {
-      return Response.json({ version:"V2", mode:"TESTING_ONLY", liveTrading:false, legacySystem:"UNCHANGED", modules:["market-regime","multi-timeframe","trend","breakout","range","reversal-screen","weighted-validation","risk-check"], limitations:["V2 does not place orders or send trade notifications","Position size requires account equity input","BOS/CHoCH/liquidity-sweep strategy remains disabled until swing validation is implemented"] }, {headers:{"Cache-Control":"no-store"}});
+      return Response.json({ version:"V2", mode:"TESTING_ONLY", liveTrading:false, legacySystem:"UNCHANGED", modules:["market-regime","multi-timeframe","trend","breakout","range","reversal-screen","weighted-validation","risk-check"], limitations:["V2 does not place orders or send trade notifications","Position size requires account equity input","Next-candle buyer/seller pressure is a rule-based directional bias, not a guaranteed prediction"] }, {headers:{"Cache-Control":"no-store"}});
     }
     if (url.pathname === "/analyze" && request.method === "POST") {
       let body;

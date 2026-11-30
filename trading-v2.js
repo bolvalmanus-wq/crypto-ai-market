@@ -105,6 +105,38 @@ function regimeOf(x){
   return "MIXED";
 }
 function sign(x){return x>0?1:x<0?-1:0;}
+function assessCandlePressure(x,ti={}) {
+  if(!x?.valid||!x.last)return {bias:"BALANCED",buyerScore:0,sellerScore:0,edge:0,nextCandle:"INDECISIVE",evidence:["Confirmed candle data unavailable"]};
+  const c=x.last,range=Math.max(1e-12,Number(c.high)-Number(c.low));
+  const closePosition=(2*Number(c.close)-Number(c.high)-Number(c.low))/range;
+  const body=(Number(c.close)-Number(c.open))/range;
+  const candle=ti.candle||{},structure=ti.structure||{},volume=ti.volume||{},availability=ti.dataAvailability||{};
+  let buyer=0,seller=0;
+  const evidence=[];
+  const add=(direction,weight,label)=>{if(direction>0)buyer+=weight;else if(direction<0)seller+=weight;if(direction)evidence.push(label);};
+  add(Math.sign(closePosition)*Math.sign(Math.abs(closePosition)-.15),18,"Candle close location");
+  add(Math.sign(body)*Math.sign(Math.abs(body)-.12),14,"Candle body pressure");
+  add(candle.bullishEngulfing?1:candle.bearishEngulfing?-1:0,14,"Engulfing pattern");
+  add(candle.bullishPin?1:candle.bearishPin?-1:0,10,"Wick rejection");
+  add((Number(structure.bosBull)-Number(structure.bosBear))+(Number(structure.chochBull)-Number(structure.chochBear)),12,"Structure break / change of character");
+  add(Math.sign(Number(volume.volumePressureProxy)||0),8,"OHLCV volume-pressure proxy");
+  add(Math.sign(Number(volume.obvSlope)||0),6,"OBV direction");
+  if(availability.tradeDelta===true&&finite(volume.realDeltaPct))add(Math.sign(Number(volume.realDeltaPct)),18,"Real exchange taker-flow");
+  if(finite(x.relativeVolume)&&x.relativeVolume>=1.2){
+    if(closePosition>=.35&&body>0)buyer+=5;
+    if(closePosition<=-.35&&body<0)seller+=5;
+    if(closePosition>=.35&&body>0||closePosition<=-.35&&body<0)evidence.push("Above-average volume supports candle direction");
+  }
+  const edge=buyer-seller;
+  const bias=edge>=18?"BUYER_PRESSURE":edge<=-18?"SELLER_PRESSURE":"BALANCED";
+  const confirmedSweep=(structure.liquiditySweepLow&&
+    (structure.chochBull||candle.bullishPin||candle.bullishEngulfing))?1:
+    (structure.liquiditySweepHigh&&(structure.chochBear||candle.bearishPin||candle.bearishEngulfing))?-1:0;
+  const nextCandle=confirmedSweep&&Math.sign(edge)===confirmedSweep?"REVERSAL_BIAS":
+    Math.abs(edge)>=28?"CONTINUATION_BIAS":"INDECISIVE";
+  return {bias,buyerScore:Math.round(buyer),sellerScore:Math.round(seller),edge:Math.round(edge),nextCandle,
+    evidence:[...new Set(evidence)]};
+}
 function strategyScores(x, regime, ti={}) {
   const empty={
     trend:{direction:0,score:0,evidence:[]},
@@ -116,6 +148,8 @@ function strategyScores(x, regime, ti={}) {
   if(!x?.valid||!x.last)return empty;
   const c=x.last,range=Math.max(1e-12,c.high-c.low),closePos=(2*c.close-c.high-c.low)/range;
   const candle=ti.candle||{},structure=ti.structure||{},volume=ti.volume||{},volatility=ti.volatility||{};
+  const candlePressure=assessCandlePressure(x,ti);
+  const pressureDirection=candlePressure.bias==="BUYER_PRESSURE"?1:candlePressure.bias==="SELLER_PRESSURE"?-1:0;
   const execution=ti.execution||{},derivatives=ti.derivatives||{},availability=ti.dataAvailability||{};
   const trend=x.bull?1:x.bear?-1:0;
   const pullback=Math.abs(c.close-x.ema20)<=x.atr*1.25;
@@ -155,7 +189,8 @@ function strategyScores(x, regime, ti={}) {
     breakout:{direction:breakout,score:breakout?(squeeze?88:82):0,evidence:[squeeze?"ATR compression then confirmed Donchian expansion":"Close beyond previous 20-candle Donchian level","Relative volume confirmation"]},
     range:{direction:rangeScore,score:rangeScore?78:0,evidence:["Sideways regime","Support/resistance proximity","VWAP stretch and confirmed candle rejection"]},
     reversal:{direction:reversal,score:reversalScore,evidence:["Confirmed liquidity sweep","CHoCH or independent candle rejection",availability.tradeDelta?"Real taker-flow confirmation":"No real trade-delta feed; OHLCV proxy only",fundingCrowdedLong||fundingCrowdedShort?"Crowded derivatives positioning":"Funding/positioning not extreme"]},
-    momentum:{direction:momentum,score:momentum?84:0,evidence:["ADX >= 25","EMA slope + Supertrend + Ichimoku","RSI/VWAP continuation",availability.tradeDelta?"Real taker-flow agrees":"Trade delta unavailable; not fabricated"]}
+    momentum:{direction:momentum,score:momentum?84:0,evidence:["ADX >= 25","EMA slope + Supertrend + Ichimoku","RSI/VWAP continuation",availability.tradeDelta?"Real taker-flow agrees":"Trade delta unavailable; not fabricated"]},
+    candlePressure
   };
 }
 function featureRow(x,traderIntelligence=null){
@@ -198,6 +233,7 @@ function evaluateV2({symbol,timeframe,data,market,now=Date.now(),accountEquity=n
     entry:extractTraderIntelligence(entry,data?.derivatives,market)
   };
   const strategies=strategyScores(se,regime,intelligence.entry);
+  const candleForecast=strategies.candlePressure||assessCandlePressure(se,intelligence.entry);
   const eligible=Object.entries(strategies).filter(([k,v])=>v.direction!==0&&v.score>0);
   eligible.sort((a,b)=>b[1].score-a[1].score);
   const selected=eligible[0]||null;
@@ -283,7 +319,7 @@ function evaluateV2({symbol,timeframe,data,market,now=Date.now(),accountEquity=n
     riskReward:decision==="NO TRADE"?null:rr,riskPct:Number(config.riskPct??0.5),
     riskAmount,positionSize,spreadPct,scoreBreakdown:scoreParts,
     timeframeAgreement:{ "4h":s4.bull?"LONG":s4.bear?"SHORT":"NEUTRAL","1h":s1.bull?"LONG":s1.bear?"SHORT":"NEUTRAL","30m":s30.bull?"LONG":s30.bear?"SHORT":"NEUTRAL"},
-    evidence:selected?.[1].evidence||[],contradictingEvidence:reasons,
+    evidence:[...(selected?.[1].evidence||[]),...candleForecast.evidence],candleForecast,contradictingEvidence:reasons,
     invalidation:decision==="LONG"?"Entry timeframe close below stop-loss / confirmed structure break":decision==="SHORT"?"Entry timeframe close above stop-loss / confirmed structure break":"No valid entry; remain flat",
     dataQuality:{ "4h":{valid:s4.valid,count:s4.count},"1h":{valid:s1.valid,count:s1.count},"30m":{valid:s30.valid,count:s30.count},entry:{valid:se.valid,count:se.count}},
     // Immutable, compact feature vector for later supervised calibration.
