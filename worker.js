@@ -1226,7 +1226,7 @@ async function runOne(env, symbol, tf, options = {}) {
   // Durable observation archive: store every completed analysis (LONG/SHORT/WAIT)
   // under a date-partitioned key. This avoids losing WAIT decisions and avoids
   // scanning one ever-growing global prefix. Retain 45 days for recovery/review.
-  try{
+  if(["LONG","SHORT"].includes(analysis.decision))try{
     const archiveDate=new Date(Date.parse(result.generatedAt)+3*3600000).toISOString().slice(0,10);
     const archiveKey="observation:"+archiveDate+":"+decisionId;
     const archiveRecord={
