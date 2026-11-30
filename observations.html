@@ -47,7 +47,8 @@ function render(){
  else if(active==="BTC_SHORT")rows=all.filter(r=>r.symbol==="BTC"&&r.decision==="SHORT");
  else if(active==="SOL_LONG")rows=all.filter(r=>r.symbol==="SOL"&&r.decision==="LONG");
  else if(active==="SOL_SHORT")rows=all.filter(r=>r.symbol==="SOL"&&r.decision==="SHORT");
- else if(active==="LONG"||active==="SHORT")rows=all.filter(r=>r.decision===active);\n else if(active==="WAIT")rows=all.filter(r=>r.decision==="WAIT"||r.decision==="NO TRADE");
+ else if(active==="LONG"||active==="SHORT")rows=all.filter(r=>r.decision===active);
+ else if(active==="WAIT")rows=all.filter(r=>r.decision==="WAIT"||r.decision==="NO TRADE");
  else if(active==="PENDING")rows=all.filter(r=>!["CORRECT","WRONG","NEUTRAL","UNVERIFIED"].includes(r.outcome));
  else if(active!=="ALL")rows=all.filter(r=>r.outcome===active);
  $("listTitle").textContent=labels[active];$("count").textContent=rows.length+"টি";
