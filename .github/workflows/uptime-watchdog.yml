@@ -44,6 +44,23 @@ jobs:
           jq -e '.ok == true and .status == "OK" and .heartbeat.lastCompletedAt != null and .ageSeconds <= 420' /tmp/pages-heartbeat.json >/dev/null
           probe "Observations API" "$PAGES/api/observations?days=5&watchdog=$(date +%s)" /tmp/observations.json
           jq -e '.summary24h.total != null and (.records24h | type == "array")' /tmp/observations.json >/dev/null
+          # Ensure the published 30m indicator result catches up with the newest closed market candle.
+          for symbol in BTC SOL; do
+            echo "Checking $symbol 30m indicator freshness"
+            market=$(curl --silent --show-error --location --connect-timeout 10 --max-time 25 --retry 3 --retry-delay 3 --retry-all-errors --retry-max-time 45 "$PAGES/api/market?symbol=$symbol")
+            expected_ms=$(jq -er '[.candles["30m"][] | select(.confirmed == true) | (.time + 1800000)] | max' <<< "$market")
+            scheduled=$(curl --silent --show-error --location --connect-timeout 10 --max-time 25 --retry 3 --retry-delay 3 --retry-all-errors --retry-max-time 45 "$PAGES/api/scheduled?symbol=$symbol&timeframe=30m")
+            decision=$(jq -er '.items[0].analysis.decision | select(. == "LONG" or . == "SHORT" or . == "WAIT")' <<< "$scheduled")
+            actual_close=$(jq -er '.items[0].candleCloseTime' <<< "$scheduled")
+            actual_sec=$(date -u -d "$actual_close" +%s)
+            expected_sec=$((expected_ms / 1000))
+            now_sec=$(date -u +%s)
+            if [ "$actual_sec" -lt "$expected_sec" ] && [ $((now_sec - expected_sec)) -gt 300 ]; then
+              echo "::error::$symbol 30m indicator is more than five minutes behind the latest closed candle (actual=$actual_close expected=$(date -u -d "@$expected_sec" --iso-8601=seconds))"
+              exit 1
+            fi
+            echo "$symbol 30m indicator decision=$decision candleClose=$actual_close expected=$(date -u -d "@$expected_sec" --iso-8601=seconds)"
+          done
           echo "All production uptime checks passed."
           jq '{timestamp,analysisKv,routes}' /tmp/worker-health.json
           jq '{status,ageSeconds,staleAfterSeconds,lastCompletedAt:.heartbeat.lastCompletedAt,successfulAnalyses:.heartbeat.successfulAnalyses,failedAnalyses:.heartbeat.failedAnalyses,marketFetchErrors:.heartbeat.marketFetchErrors}' /tmp/heartbeat.json
