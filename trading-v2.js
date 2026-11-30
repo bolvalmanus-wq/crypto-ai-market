@@ -114,8 +114,8 @@ function assessCandlePressure(x,ti={}) {
   let buyer=0,seller=0;
   const evidence=[];
   const add=(direction,weight,label)=>{if(direction>0)buyer+=weight;else if(direction<0)seller+=weight;if(direction)evidence.push(label);};
-  add(Math.sign(closePosition)*Math.sign(Math.abs(closePosition)-.15),18,"Candle close location");
-  add(Math.sign(body)*Math.sign(Math.abs(body)-.12),14,"Candle body pressure");
+  add(Math.abs(closePosition)>.15?Math.sign(closePosition):0,18,"Candle close location");
+  add(Math.abs(body)>.12?Math.sign(body):0,14,"Candle body pressure");
   add(candle.bullishEngulfing?1:candle.bearishEngulfing?-1:0,14,"Engulfing pattern");
   add(candle.bullishPin?1:candle.bearishPin?-1:0,10,"Wick rejection");
   add((Number(structure.bosBull)-Number(structure.bosBear))+(Number(structure.chochBull)-Number(structure.chochBear)),12,"Structure break / change of character");
