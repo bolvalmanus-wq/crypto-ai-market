@@ -160,6 +160,16 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
   if(state.status==="COMPLETE"||state.status==="HISTORY_EXHAUSTED"||Number(state.stored)>=TARGET_LABELS)return {...state,status:Number(state.stored)>=TARGET_LABELS?"COMPLETE":state.status};
   const startedAt=Date.parse(state.startedAt||"");
   if(!Number.isFinite(startedAt)||now<startedAt)return state;
+  // Load each cached historical frame once per invocation and reuse it.
+  const historyCache={};
+  await Promise.all((state.symbols||SYMBOLS).map(async symbol=>{
+    const frames=await Promise.all(Object.keys(INTERVALS).map(async timeframe=>{
+      const frame=await env.ANALYSIS_KV.get("brain:history:data:v3:"+symbol+":"+timeframe,"json");
+      if(frame?.schema!=="bybit-linear-klines-v1"||!Array.isArray(frame.bars))throw new Error("Historical cache missing: "+symbol+" "+timeframe);
+      return [timeframe,frame.bars];
+    }));
+    historyCache[symbol]=Object.fromEntries(frames);
+  }));
 
   // Advance several historical candles per scheduled invocation. The previous
   // time-derived one-candle cursor needed one Cron tick per candle (often weeks
