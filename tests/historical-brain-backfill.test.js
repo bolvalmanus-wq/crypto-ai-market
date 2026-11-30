@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {normalizeBybitKlines,classifyHistoricalOutcome} from "../historical-brain-backfill.js";
+import {normalizeBybitKlines,classifyHistoricalOutcome,mapWithConcurrency} from "../historical-brain-backfill.js";
 
 test("normalizes Bybit candles in chronological order and drops incomplete/invalid rows",()=>{
  const now=20_000_000;
@@ -32,4 +32,15 @@ test("excludes ambiguous stop and target touches in the same candle",()=>{
 
 test("rejects malformed candidate inputs",()=>{
  assert.equal(classifyHistoricalOutcome({direction:0,entryPrice:100,atr:1,futureBar:{high:101,low:99,close:100}}).outcome,"UNVERIFIED");
+});
+
+test("historical download pool never exceeds its concurrency limit and preserves order",async()=>{
+ let active=0,maximum=0;
+ const values=await mapWithConcurrency([1,2,3,4,5],2,async value=>{
+  active++;maximum=Math.max(maximum,active);
+  await Promise.resolve();
+  active--;return value*2;
+ });
+ assert.equal(maximum,2);
+ assert.deepEqual(values,[2,4,6,8,10]);
 });
