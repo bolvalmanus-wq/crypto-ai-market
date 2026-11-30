@@ -35,14 +35,14 @@ test("real taker-flow opposing momentum suppresses continuation setup",()=>{
 test("volatility compression requires stronger breakout participation",()=>{
   const breakout={...base,last:{open:108,high:113,low:107,close:112},donchianHigh:110,donchianLow:90,
     relativeVolume:1.35,atrPercentile:12};
-  assert.equal(strategyScores(breakout,"MIXED").breakout.direction,0);
+  assert.equal(strategyScores(breakout,"MIXED",{volatility:{atrPct:1}}).breakout.direction,0);
   breakout.relativeVolume=1.6;
-  assert.equal(strategyScores(breakout,"MIXED").breakout.direction,1);
+  assert.equal(strategyScores(breakout,"MIXED",{volatility:{atrPct:1}}).breakout.direction,1);
 });
 
 test("missing exchange derivatives do not create synthetic flow or funding signals",()=>{
   const result=strategyScores(base,"MIXED",{});
   assert.equal(result.reversal.direction,0);
   assert.equal(result.momentum.direction,0);
-  assert.ok(result.reversal.evidence.some(x=>x.includes("Trade delta unavailable")));
+  assert.ok(result.reversal.evidence.some(x=>x.includes("No real trade-delta feed")));
 });
