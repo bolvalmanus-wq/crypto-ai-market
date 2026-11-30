@@ -5,7 +5,7 @@ const BASE="https://api.bybit.com";
 const INTERVALS={"30m":{api:"30",ms:1800000},"1h":{api:"60",ms:3600000},"4h":{api:"240",ms:14400000}};
 const SYMBOLS=["BTC","SOL"];
 const TARGET_LABELS=600;
-const BATCH_PER_STREAM=1;
+const BATCH_PER_TICK=1;
 const FRICTION_PCT=0.18;
 
 function validBar(row,intervalMs,now=Date.now()){
@@ -100,13 +100,17 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
       datasets[symbol][timeframe]=data.bars;
     }
   }
-  for(const stream of state.streams){
+  let processed=0;
+  const startStream=Number(state.nextStream)||0;
+  for(let offset=0;offset<state.streams.length&&processed<BATCH_PER_TICK;offset++){
+    const stream=state.streams[(startStream+offset)%state.streams.length];
     if(stream.done||state.stored>=TARGET_LABELS)continue;
     const cfg=INTERVALS[stream.timeframe],bars=datasets[stream.symbol][stream.timeframe];
-    for(let n=0;n<BATCH_PER_STREAM&&stream.index<stream.endIndex&&state.stored<TARGET_LABELS;n++){
+    for(let n=0;n<1&&stream.index<stream.endIndex&&state.stored<TARGET_LABELS;n++){
+      processed++;
       const index=stream.index++,bar=bars[index],future=bars[index+1];
       stream.scanned++;state.scanned++;
-      if(!bar?.confirmed||!future?.confirmed)continue;
+      if(!bar?.confirmed||!future?.confirmed||future.time!==bar.time+cfg.ms) { state.unverified++; continue; }
       const decisionAt=bar.time+cfg.ms;
       const data=makeReplayData(datasets[stream.symbol],decisionAt,stream.timeframe,bar);
       const market={ticker:{last:bar.close}}; // Historical spread is unavailable; no synthetic bid/ask is invented.
@@ -138,6 +142,7 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
     }
     stream.done=stream.index>=stream.endIndex;
   }
+  state.nextStream=(startStream+processed)%state.streams.length;
   state.updatedAt=new Date(now).toISOString();
   if(state.stored>=TARGET_LABELS||state.streams.every(x=>x.done))state.status="COMPLETE";
   await env.ANALYSIS_KV.put("brain:history:state:v1",JSON.stringify(state),{expirationTtl:60*60*24*30});
