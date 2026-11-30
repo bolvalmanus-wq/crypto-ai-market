@@ -1837,7 +1837,7 @@ export default {
         // the global decision ledger or spending KV list quota on every refresh.
         const migrationKey="observations:migrated:v1:"+date;
         const migrated=await env.ANALYSIS_KV.get(migrationKey);
-        if(!migrated){
+        if(date==="2026-11-30"&&!migrated){
           try{
             const legacyPage=await env.ANALYSIS_KV.list({prefix:"observation:"+date+":",limit:1000});
             const legacyRows=await Promise.all((legacyPage.keys||[]).map(async item=>{
@@ -1865,6 +1865,64 @@ export default {
             await env.ANALYSIS_KV.put(migrationKey,JSON.stringify({date,migratedAt:new Date().toISOString(),legacyRecords:legacyRows.filter(Boolean).length}),{expirationTtl:60*60*24*45});
           }catch(migrationError){
             console.error("Legacy daily observation migration failed",{date,error:String(migrationError)});
+          }
+        }
+        // One-time recovery of the 30 November decision ledger. This is deliberately
+        // restricted to that single historical date: future daily archives are written
+        // directly to six date-scoped shards and must never scan the global ledger.
+        const decisionMigrationKey="observations:decision-ledger-migrated:v1:"+date;
+        if(date==="2026-11-30" && !(await env.ANALYSIS_KV.get(decisionMigrationKey))){
+          const attemptKey="observations:decision-ledger-attempt:v1:"+date;
+          const attempted=await env.ANALYSIS_KV.get(attemptKey);
+          if(!attempted){
+            try{
+              // Cooldown prevents page refreshes from repeating a quota-consuming scan.
+              await env.ANALYSIS_KV.put(attemptKey,JSON.stringify({attemptedAt:new Date().toISOString()}),{expirationTtl:6*60*60});
+              const recoveredByShard=new Map();
+              let cursor,complete=false,pages=0;
+              do{
+                const page=await env.ANALYSIS_KV.list({prefix:"decision:",limit:1000,...(cursor?{cursor}:{})});
+                pages++;
+                const keys=page.keys||[];
+                for(let offset=0;offset<keys.length;offset+=50){
+                  const batch=await Promise.all(keys.slice(offset,offset+50).map(async item=>{
+                    try{return await env.ANALYSIS_KV.get(item.name,"json");}
+                    catch(error){console.error("30 November ledger row read failed",{key:item.name,error:String(error)});return null;}
+                  }));
+                  for(const row of batch){
+                    if(!row||!row.id||!["LONG","SHORT"].includes(row.decision)||!["BTC","SOL"].includes(row.symbol)||!["30m","1h","4h"].includes(row.timeframe)||!row.decidedAt)continue;
+                    const rowDate=new Date(Date.parse(row.decidedAt)+3*3600000).toISOString().slice(0,10);
+                    if(rowDate!==date)continue;
+                    const key="observation:day:v2:"+date+":"+row.symbol+":"+row.timeframe;
+                    if(!recoveredByShard.has(key))recoveredByShard.set(key,[]);
+                    recoveredByShard.get(key).push(row);
+                  }
+                }
+                complete=Boolean(page.list_complete);
+                cursor=complete?undefined:page.cursor;
+                if(!complete&&!cursor)throw new Error("KV ledger pagination returned no cursor");
+                if(pages>=10&&!complete)throw new Error("৩০ নভেম্বরের ledger উদ্ধার ১০টি KV page-এ সম্পূর্ণ হয়নি; quota সুরক্ষায় থামানো হয়েছে");
+              }while(cursor);
+              if(!complete)throw new Error("KV ledger scan incomplete");
+              for(let i=0;i<shardSpecs.length;i++){
+                const spec=shardSpecs[i],legacyRows=recoveredByShard.get(spec.key)||[];
+                if(!legacyRows.length)continue;
+                const current=shards[i]&&Array.isArray(shards[i].records)?shards[i].records:[];
+                const merged=new Map(current.filter(row=>row&&row.id).map(row=>[row.id,row]));
+                for(const row of legacyRows){
+                  const prior=merged.get(row.id)||{};
+                  merged.set(row.id,{...prior,...row,id:row.id,symbol:spec.symbol,timeframe:spec.timeframe,reason:prior.reason||row.reason||null});
+                }
+                const shard={date,symbol:spec.symbol,timeframe:spec.timeframe,records:[...merged.values()].sort((a,b)=>Date.parse(a.decidedAt)-Date.parse(b.decidedAt))};
+                await env.ANALYSIS_KV.put(spec.key,JSON.stringify(shard),{expirationTtl:60*60*24*45});
+                shards[i]=shard;
+              }
+              const recovered=[...recoveredByShard.values()].reduce((sum,rows)=>sum+rows.length,0);
+              await env.ANALYSIS_KV.put(decisionMigrationKey,JSON.stringify({date,migratedAt:new Date().toISOString(),recovered,pages,source:"decision:"}),{expirationTtl:60*60*24*45});
+              await env.ANALYSIS_KV.delete(attemptKey);
+            }catch(error){
+              console.error("One-time 30 November decision recovery failed",{date,error:String(error)});
+            }
           }
         }
         // Do not scan the global decision: KV prefix here. It consumes list quota,
