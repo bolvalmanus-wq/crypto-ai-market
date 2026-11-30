@@ -186,21 +186,15 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
     processed++;
     if(stream.done)continue;
     const cfg=INTERVALS[stream.timeframe];
-    const barsData=await env.ANALYSIS_KV.get("brain:history:data:v3:"+stream.symbol+":"+stream.timeframe,"json");
-    if(barsData?.schema!=="bybit-linear-klines-v1"||!Array.isArray(barsData.bars))throw new Error("Historical cache missing: "+stream.symbol+" "+stream.timeframe);
+    const datasets=historyCache[stream.symbol];
+    if(!datasets)throw new Error("Historical cache missing: "+stream.symbol);
+    const bars=datasets[stream.timeframe];
     const barIndex=stream.startIndex+stepIndex;
     if(barIndex>=stream.endIndex)continue;
-    const bars=barsData.bars,bar=bars[barIndex],future=bars[barIndex+1];
+    const bar=bars[barIndex],future=bars[barIndex+1];
     if(!bar?.confirmed||!future?.confirmed||future.time!==bar.time+cfg.ms)continue;
-
-    const datasets={};
-    for(const tf of Object.keys(INTERVALS)){
-      const frame=await env.ANALYSIS_KV.get("brain:history:data:v3:"+stream.symbol+":"+tf,"json");
-      if(frame?.schema!=="bybit-linear-klines-v1"||!Array.isArray(frame.bars))throw new Error("Historical cache missing: "+stream.symbol+" "+tf);
-      datasets[tf]=frame.bars;
-    }
     const decisionAt=bar.time+cfg.ms;
-    const data=makeReplayData(datasets,decisionAt,stream.timeframe,bar);
+    const data=makeReplayData(datasets,decisionAt);
     const market={ticker:{last:bar.close}}; // Historical spread is unavailable; no synthetic bid/ask is invented.
     const result=evaluateV2({symbol:stream.symbol,timeframe:stream.timeframe,data,market,now:decisionAt+1,config:{}});
     const snapshot=result?.featureSnapshot,decision=snapshot?.candidateDirection;
