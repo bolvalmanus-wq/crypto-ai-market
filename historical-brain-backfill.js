@@ -89,7 +89,16 @@ function makeReplayData(datasets,now,timeframe,bar){
 }
 export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
   if(!env?.ANALYSIS_KV)return {status:"UNAVAILABLE",reason:"ANALYSIS_KV binding missing"};
-  let state=await ensureHistory(env);
+  const retryAt=Number(await env.ANALYSIS_KV.get("brain:history:retry-after"));
+  if(Number.isFinite(retryAt)&&retryAt>now)return {status:"RETRY_BACKOFF",retryAt};
+  let state;
+  try{
+    state=await ensureHistory(env);
+    await env.ANALYSIS_KV.delete("brain:history:retry-after");
+  }catch(error){
+    await env.ANALYSIS_KV.put("brain:history:retry-after",String(now+5*60*1000),{expirationTtl:60*10});
+    throw error;
+  }
   if(state.status==="COMPLETE"||state.stored>=TARGET_LABELS)return {...state,status:"COMPLETE"};
   const datasets={};
   for(const symbol of SYMBOLS){
