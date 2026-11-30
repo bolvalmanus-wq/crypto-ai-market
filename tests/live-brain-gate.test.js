@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {evaluateLiveBrainGate,isValidatedLiveBrain} from "../live-brain-gate.js";
-const readyModel={schema:"v2-brain-features-6",samples:400,validation:{samples:80,balancedAccuracy:.58,
+const readyModel={schema:"v2-brain-features-6",samples:4000,validation:{samples:80,balancedAccuracy:.58,
   logLoss:.62,baselineLogLoss:.68,brier:.21,baselineBrier:.24,
   byDirection:{LONG:{samples:20,accuracy:.55},SHORT:{samples:20,accuracy:.56}}}};
-test("brain is not allowed into live gate before full validation",()=>{
- const model={...readyModel,samples:399};
+test("brain is not allowed into live gate before all 4000 samples and full validation",()=>{
+ const model={...readyModel,samples:3999};
  assert.equal(isValidatedLiveBrain(model),false);
  const gate=evaluateLiveBrainGate({decision:"LONG",model,brainCandidateDirection:"LONG",prediction:{scorePct:80}});
  assert.equal(gate.applied,false);assert.equal(gate.decision,"LONG");

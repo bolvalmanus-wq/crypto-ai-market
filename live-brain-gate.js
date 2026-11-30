@@ -3,7 +3,7 @@
 const SCHEMA="v2-brain-features-6";
 export function isValidatedLiveBrain(model){
   const v=model?.validation;
-  if(model?.schema!==SCHEMA||Number(model.samples)<400||!v)return false;
+  if(model?.schema!==SCHEMA||Number(model.samples)<4000||!v)return false;
   if(Number(v.samples)<80||Number(v.balancedAccuracy)<0.55)return false;
   if(!(Number(v.logLoss)<Number(v.baselineLogLoss)*0.99))return false;
   if(!(Number(v.brier)<Number(v.baselineBrier)*0.99))return false;
