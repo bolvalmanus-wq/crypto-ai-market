@@ -83,6 +83,16 @@ function extractTraderIntelligence(bars, derivatives={}, market={}) {
   const sellVolume=finite(trades.sellVolume)?Number(trades.sellVolume):finite(derivatives?.takerSellVolume)?Number(derivatives.takerSellVolume):null;
   const realDelta=buyVolume!==null&&sellVolume!==null?buyVolume-sellVolume:null;
   const realDeltaPct=realDelta!==null&&buyVolume+sellVolume>0?realDelta/(buyVolume+sellVolume):null;
+  // Exchange-reported taker flow: positive means aggressive buyers lifted asks;
+  // negative means aggressive sellers hit bids. This is a recent-trade window,
+  // not a fabricated historical CVD series.
+  const candleReturnPct=Number(prev.close)>0?(price/Number(prev.close)-1)*100:0;
+  const takerFlowState=realDeltaPct===null?"UNAVAILABLE":
+    realDeltaPct>=.12?"BUYERS_AGGRESSIVE":realDeltaPct<=-.12?"SELLERS_AGGRESSIVE":"BALANCED";
+  const orderFlowDivergence=realDeltaPct===null?"UNAVAILABLE":
+    candleReturnPct>0.03&&realDeltaPct<-.08?"BUY_PRICE_SELL_DELTA":
+    candleReturnPct<-.03&&realDeltaPct>.08?"SELL_PRICE_BUY_DELTA":"ALIGNED_OR_NEUTRAL";
+
   const oi=derivatives?.openInterest30m||derivatives?.openInterest1h||derivatives?.openInterest;
   const oiChangePct=Array.isArray(oi)&&oi.length>=2&&finite(oi[0]?.value)&&finite(oi.at(-1)?.value)&&Number(oi[0].value)>0?(Number(oi.at(-1).value)/Number(oi[0].value)-1)*100:null;
   const fundingHistory=derivatives?.fundingHistory;
@@ -94,7 +104,7 @@ function extractTraderIntelligence(bars, derivatives={}, market={}) {
     candle:{bodyPct,upperWickPct,lowerWickPct,closePosition,bullishEngulfing,bearishEngulfing,bullishPin,bearishPin,insideBar,outsideBar},
     structure:{trend:structureTrend,higherHigh,higherLow,lowerHigh,lowerLow,bosBull,bosBear,chochBull,chochBear,liquiditySweepHigh,liquiditySweepLow,equalHighs,equalLows,priorSwingHigh,priorSwingLow},
     imbalance:{bullishFvg,bearishFvg,fvgSizePct},
-    volume:{relativeVolume,volumePressureProxy,signedVolumeProxy,obvSlope,realDelta,realDeltaPct,realDeltaAvailable:realDelta!==null},
+    volume:{relativeVolume,volumePressureProxy,signedVolumeProxy,obvSlope,realDelta,realDeltaPct,realDeltaAvailable:realDelta!==null,takerFlowState,orderFlowDivergence,candleReturnPct},
     volatility:{atrPct,realizedVolPct,efficiencyRatio,rangePosition},
     execution:{rollingVwap,vwapDistancePct,orderbookImbalance,spreadPct,orderbookAvailable:orderbookImbalance!==null},
     derivatives:{oiChangePct,fundingRate:funding,longRatio,oiAvailable:oiChangePct!==null,fundingAvailable:funding!==null,longShortAvailable:longRatio!==null},
