@@ -61,3 +61,11 @@ test("insufficient candle history returns a safe invalid snapshot",()=>{
   assert.equal(result.valid,false);
   assert.match(result.reason,/30/);
 });
+
+test("v4 brain excludes legacy snapshots without trader-intelligence features",()=>{
+  const legacy=brainFeatures({
+    symbol:"BTC",timeframe:"30m",strategy:"TREND",
+    featureSnapshot:{schema:"v2-shadow-features-1",candidateDirection:"LONG",frames:{},scoreBreakdown:{}}
+  });
+  assert.equal(legacy,null);
+});
