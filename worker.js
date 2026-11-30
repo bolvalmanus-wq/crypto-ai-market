@@ -1828,10 +1828,45 @@ export default {
           return Response.json(cached,{headers:{"Cache-Control":"no-store","X-Observations-Cache":"HIT"}});
         // Six exact reads replace KV list(): BTC/SOL x 30m/1h/4h.
         const shardSpecs=["BTC","SOL"].flatMap(symbol=>["30m","1h","4h"].map(timeframe=>({symbol,timeframe,key:"observation:day:v2:"+date+":"+symbol+":"+timeframe})));
-        const shards=await Promise.all(shardSpecs.map(async spec=>{
+        let shards=await Promise.all(shardSpecs.map(async spec=>{
           try{return await env.ANALYSIS_KV.get(spec.key,"json");}
           catch(error){console.error("Daily observation shard read failed",{key:spec.key,error:String(error)});return null;}
         }));
+        // One-time, date-scoped migration of the previous per-decision archive.
+        // This recovers records written before v2 daily shards without scanning
+        // the global decision ledger or spending KV list quota on every refresh.
+        const migrationKey="observations:migrated:v1:"+date;
+        const migrated=await env.ANALYSIS_KV.get(migrationKey);
+        if(!migrated){
+          try{
+            const legacyPage=await env.ANALYSIS_KV.list({prefix:"observation:"+date+":",limit:1000});
+            const legacyRows=await Promise.all((legacyPage.keys||[]).map(async item=>{
+              try{return await env.ANALYSIS_KV.get(item.name,"json");}
+              catch(error){console.error("Legacy daily observation read failed",{key:item.name,error:String(error)});return null;}
+            }));
+            const byShard=new Map();
+            for(const row of legacyRows){
+              if(!row||!["LONG","SHORT"].includes(row.decision)||!["BTC","SOL"].includes(row.symbol)||!["30m","1h","4h"].includes(row.timeframe))continue;
+              const key="observation:day:v2:"+date+":"+row.symbol+":"+row.timeframe;
+              if(!byShard.has(key))byShard.set(key,[]);
+              byShard.get(key).push(row);
+            }
+            for(let i=0;i<shardSpecs.length;i++){
+              const spec=shardSpecs[i],legacy=byShard.get(spec.key)||[];
+              if(!legacy.length)continue;
+              const current=shards[i]&&Array.isArray(shards[i].records)?shards[i].records:[];
+              const merged=new Map(current.filter(row=>row&&row.id).map(row=>[row.id,row]));
+              for(const row of legacy)if(row.id&&!merged.has(row.id))merged.set(row.id,row);
+              const recordsForShard=[...merged.values()].sort((a,b)=>Date.parse(a.decidedAt)-Date.parse(b.decidedAt));
+              const shard={date,symbol:spec.symbol,timeframe:spec.timeframe,records:recordsForShard};
+              await env.ANALYSIS_KV.put(spec.key,JSON.stringify(shard),{expirationTtl:60*60*24*45});
+              shards[i]=shard;
+            }
+            await env.ANALYSIS_KV.put(migrationKey,JSON.stringify({date,migratedAt:new Date().toISOString(),legacyRecords:legacyRows.filter(Boolean).length}),{expirationTtl:60*60*24*45});
+          }catch(migrationError){
+            console.error("Legacy daily observation migration failed",{date,error:String(migrationError)});
+          }
+        }
         const records=[];
         for(let i=0;i<shards.length;i++){
           const shard=shards[i];
