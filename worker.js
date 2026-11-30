@@ -1430,7 +1430,7 @@ async function buildDailyBrainReview(env, generatedAt = new Date()){
 async function trainV2Brain(env){
   if(!env.ANALYSIS_KV)return;
   const keys=[];
-  for(const prefix of ["v2paper:","v2history:"]){
+  for(const prefix of ["v2paper:","v2history:v3:"]){
     let cursor;
     do{
       const page=await env.ANALYSIS_KV.list({prefix,limit:1000,...(cursor?{cursor}:{})});
@@ -1451,7 +1451,7 @@ async function trainV2Brain(env){
   const previous=await env.ANALYSIS_KV.get("brain:model:v1","json");
   const previousCompatible=previous?.schema==="v2-brain-features-4";
   if(previous&&!previousCompatible&&!trained.model)await env.ANALYSIS_KV.delete("brain:model:v1");
-  const historicalRecords=selected.filter(x=>String(x.name).startsWith("v2history:")).length;
+  const historicalRecords=selected.filter(x=>String(x.name).startsWith("v2history:v3:")).length;
   const status={...trained.status,modelSchema:"v2-brain-features-4",historicalRecords,
     activeModelAvailable:!!(trained.model||previousCompatible),
     activeModelTrainedAt:trained.model?.trainedAt||(previousCompatible?previous.trainedAt:null),
@@ -1559,7 +1559,7 @@ export default {
           cursor=page.list_complete?undefined:page.cursor;
         }while(cursor);
       }catch(error){ledger.error=String(error);}
-      const historicalState=await env.ANALYSIS_KV.get("brain:history:state:v1","json");
+      const historicalState=await env.ANALYSIS_KV.get("brain:history:state:v2","json");
       const historicalBackfill=historicalState?{
         status:historicalState.status,source:historicalState.source,fetchedAt:historicalState.fetchedAt,
         startedAt:historicalState.startedAt,totalTicks:historicalState.totalTicks,scanned:historicalState.scanned||0,
