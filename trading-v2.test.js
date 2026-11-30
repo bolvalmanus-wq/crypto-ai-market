@@ -65,7 +65,8 @@ test("candle pressure estimates buyer/seller control and next-candle bias withou
 });
 
 test("neutral candle pressure remains indecisive when there is no directional evidence",()=>{
-  const result=strategyScores(base,"MIXED",{}).candlePressure;
+  const neutral={...base,last:{open:100,high:102,low:98,close:100},relativeVolume:1};
+  const result=strategyScores(neutral,"MIXED",{}).candlePressure;
   assert.equal(result.bias,"BALANCED");
   assert.equal(result.nextCandle,"INDECISIVE");
 });
