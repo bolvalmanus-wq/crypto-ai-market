@@ -1573,6 +1573,8 @@ export default {
         status:historicalState.status,source:historicalState.source,fetchedAt:historicalState.fetchedAt,
         startedAt:historicalState.startedAt,totalTicks:historicalState.totalTicks,scanned:historicalState.scanned||0,
         stored:historicalState.stored||0,correct:historicalState.correct||0,wrong:historicalState.wrong||0,
+        neutral:historicalState.neutral||0,unverified:historicalState.unverified||0,historyPages:historicalState.historyPages||0,
+        symbols:historicalState.symbols||[],timeframes:historicalState.timeframes||[],
         targetLabels:historicalState.targetLabels,labelMethod:historicalState.labelMethod,updatedAt:historicalState.updatedAt||null
       }:{status:"NOT_STARTED",stored:0,targetLabels:4000};
       const latestDiagnostic=await env.ANALYSIS_KV.get("brain:last-diagnostic-scan","json");
