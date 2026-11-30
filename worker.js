@@ -1153,7 +1153,7 @@ async function runOne(env, symbol, tf, options = {}) {
       const existingDecision = await env.ANALYSIS_KV.get("decision:" + decisionId, "json");
       if (!existingDecision) {
         await env.ANALYSIS_KV.put("decision:" + decisionId, JSON.stringify(decisionRecord), {expirationTtl:60*60*24*11,metadata:{id:decisionRecord.id,symbol:decisionRecord.symbol,timeframe:decisionRecord.timeframe,decision:decisionRecord.decision,decidedAt:decisionRecord.decidedAt,outcome:decisionRecord.outcome}});
-        try{await env.ANALYSIS_KV.delete("observations:cache:v1");}catch(cacheError){console.error("Observation cache invalidation failed",String(cacheError));}
+        try{await env.ANALYSIS_KV.delete("observations:cache:v3");}catch(cacheError){console.error("Observation cache invalidation failed",String(cacheError));}
       }
     }catch(error){
       result.storageWarnings=[...(result.storageWarnings||[]),"Legacy decision ledger unavailable"];
@@ -1168,11 +1168,18 @@ async function runOne(env, symbol, tf, options = {}) {
   try{
     await env.ANALYSIS_KV.put("v2scan:"+v2ScanId,JSON.stringify({
       id:v2ScanId,symbol,timeframe:tf,candidateDirection:candidateDecision,
+      decision:result.analysis?.decision||"UNKNOWN",
+      direction:result.analysis?.direction||"UNKNOWN",
+      confidenceScore:Number(result.analysis?.confidenceScore)||0,
+      reason:String(result.analysis?.reason||"").slice(0,500),
+      risk:String(result.analysis?.risk||"").slice(0,350),
+      entryPrice:Number.isFinite(Number(market.ticker.last))?Number(market.ticker.last):null,
       selectedStrategy:v2Testing.selectedStrategy,
       featureSnapshot:v2Testing.featureSnapshot,
       scannedAt:result.generatedAt,candleCloseTime:result.candleCloseTime
     }),{expirationTtl:60*60*24*30,metadata:{
       id:v2ScanId,symbol,timeframe:tf,candidateDirection:candidateDecision,
+      decision:result.analysis?.decision||"UNKNOWN",
       selectedStrategy:v2Testing.selectedStrategy,scannedAt:result.generatedAt
     }});
   }catch(error){
@@ -1393,7 +1400,7 @@ async function evaluateMaturedDecisions(env) {
     }
     try{
       await env.ANALYSIS_KV.put(item.key,JSON.stringify(r),{expirationTtl:60*60*24*11,metadata:{id:r.id,symbol:r.symbol,timeframe:r.timeframe,decision:r.decision,decidedAt:r.decidedAt,outcome:r.outcome}});
-      try{await env.ANALYSIS_KV.delete("observations:cache:v1");}catch(cacheError){console.error("Observation cache invalidation failed",String(cacheError));}
+      try{await env.ANALYSIS_KV.delete("observations:cache:v3");}catch(cacheError){console.error("Observation cache invalidation failed",String(cacheError));}
     }catch(error){
       console.error("Matured decision ledger update failed",{key:item.key,error:String(error)});
     }
@@ -1670,7 +1677,7 @@ export default {
         const days=Math.max(1,Math.min(5,Number(url.searchParams.get("days"))||5));
         // Reuse a short-lived KV cache so the dashboard does not consume KV list quota
         // on every one-minute browser refresh.
-        const cached=await env.ANALYSIS_KV.get("observations:cache:v1","json");
+        const cached=await env.ANALYSIS_KV.get("observations:cache:v3","json");
         if(cached&&cached.days===days&&Number.isFinite(Date.parse(cached.generatedAt))&&Date.now()-Date.parse(cached.generatedAt)<300000) {
           return Response.json(cached,{headers:{"Cache-Control":"no-store","X-Observations-Cache":"HIT"}});
         }
@@ -1704,8 +1711,33 @@ export default {
           cursor=page.list_complete?undefined:page.cursor;
         } while(cursor);
         records.sort((a,b)=>Date.parse(b.decidedAt)-Date.parse(a.decidedAt));
-        const since24h=now-86400000;
-        const last24h=records.filter(r=>Date.parse(r.decidedAt)>=since24h);
+        // Daily sheets are calendar days from 00:00 to 24:00 Europe/Moscow.
+        const scanSince=mskMidnightUtc-(days-1)*86400000;
+        // A compact per-day index stores display fields in KV metadata, so this page
+        // needs one bounded list operation rather than reading hundreds of scan blobs.
+        const scans=[];let scanCursor;
+        do{
+          const page=await env.ANALYSIS_KV.list({prefix:"analysis-day:",limit:1000,...(scanCursor?{cursor:scanCursor}:{})});
+          const candidates=(page.keys||[]).filter(item=>{
+            const at=Date.parse(item.metadata?.scannedAt||"");
+            return Number.isFinite(at)&&at>=scanSince&&at<=now;
+          });
+          for(let offset=0;offset<candidates.length;offset+=40){
+            const batches=await Promise.all(candidates.slice(offset,offset+40).map(async item=>{
+              try{return await env.ANALYSIS_KV.get(item.name,"json");}
+              catch(error){console.error("Daily analysis batch read failed",{key:item.name,error:String(error)});return null;}
+            }));
+            for(const batch of batches){
+              for(const row of Array.isArray(batch?.analyses)?batch.analyses:[]){
+                const at=Date.parse(row.scannedAt||"");
+                if(Number.isFinite(at)&&at>=scanSince&&at<=now)scans.push(row);
+              }
+            }
+          }
+          scanCursor=page.list_complete?undefined:page.cursor;
+        }while(scanCursor);
+        scans.sort((a,b)=>Date.parse(b.scannedAt)-Date.parse(a.scannedAt));
+        const todayRecords=records.filter(r=>Date.parse(r.decidedAt)>=mskMidnightUtc);
         const summary=list=>{
           const done=list.filter(r=>["CORRECT","WRONG"].includes(r.outcome));
           return {
@@ -1725,9 +1757,12 @@ export default {
           const dayStart=mskMidnightUtc-(days-1-i)*86400000;
           const key=new Date(dayStart+3*3600000).toISOString().slice(0,10);
           const list=records.filter(r=>new Date(Date.parse(r.decidedAt)+3*3600000).toISOString().slice(0,10)===key);
+          const dayScans=scans.filter(r=>new Date(Date.parse(r.scannedAt)+3*3600000).toISOString().slice(0,10)===key);
           const done=list.filter(r=>["CORRECT","WRONG"].includes(r.outcome));
           return {
             date:key,total:list.length,long:list.filter(r=>r.decision==="LONG").length,short:list.filter(r=>r.decision==="SHORT").length,
+            analysisCount:dayScans.length,
+            analyses:dayScans.map(r=>({id:r.id,symbol:r.symbol,timeframe:r.timeframe,decision:r.decision||"UNKNOWN",candidateDirection:r.candidateDirection||"NO TRADE",selectedStrategy:r.selectedStrategy||"—",scannedAt:r.scannedAt,entryPrice:r.entryPrice??null,confidenceScore:r.confidenceScore??null,reason:r.reason||"",risk:r.risk||""})),
             correct:done.filter(r=>r.outcome==="CORRECT").length,wrong:done.filter(r=>r.outcome==="WRONG").length,
             neutral:list.filter(r=>r.outcome==="NEUTRAL").length,unverified:list.filter(r=>r.outcome==="UNVERIFIED").length,
             pending:list.filter(r=>!["CORRECT","WRONG","NEUTRAL","UNVERIFIED"].includes(r.outcome)||r.outcome==="PENDING").length,
@@ -1738,10 +1773,10 @@ export default {
         const project=r=>({id:r.id,symbol:r.symbol,timeframe:r.timeframe,decision:r.decision,decidedAt:r.decidedAt,entryPrice:r.entryPrice,exitPrice:r.exitPrice??null,outcome:r.outcome,pnlPct:r.pnlPct??null,confidenceScore:r.confidenceScore,durationMinutes:r.durationMinutes});
         const payload={
           days,generatedAt:new Date().toISOString(),timezone:"Europe/Moscow",
-          summary:summary(records),summary24h:summary(last24h),daily,
-          records24h:last24h.map(project),records:records.map(project)
+          summary:summary(records),summary24h:summary(todayRecords),daily,
+          records24h:todayRecords.map(project),records:records.map(project)
         };
-        try{await env.ANALYSIS_KV.put("observations:cache:v1",JSON.stringify(payload),{expirationTtl:360});}
+        try{await env.ANALYSIS_KV.put("observations:cache:v3",JSON.stringify(payload),{expirationTtl:360});}
         catch(cacheError){console.error("Observations cache write failed",String(cacheError));}
         return Response.json(payload,{headers:{"Cache-Control":"no-store","X-Observations-Cache":"MISS"}});
       } catch(error) {
@@ -1762,6 +1797,17 @@ export default {
       if (!env.ANALYSIS_KV) return Response.json({ error: "ANALYSIS_KV binding is missing" }, { status: 503 });
       try {
         const result = await runOne(env,symbol,timeframe,{persist:false});
+        try{
+          const scannedAt=result.generatedAt,dayKey=new Date(Date.parse(scannedAt)+3*3600000).toISOString().slice(0,10);
+          const analysis={id:[symbol,timeframe,Date.parse(result.candleCloseTime)].join(":"),symbol,timeframe,
+            decision:result.analysis?.decision||"UNKNOWN",candidateDirection:result.testing?.v2?.featureSnapshot?.candidateDirection||"NO TRADE",
+            selectedStrategy:result.testing?.v2?.selectedStrategy||"—",scannedAt,
+            confidenceScore:Number(result.analysis?.confidenceScore)||0,
+            reason:String(result.analysis?.reason||"").slice(0,240),risk:String(result.analysis?.risk||"").slice(0,140)};
+          await env.ANALYSIS_KV.put("analysis-day:"+dayKey+":manual:"+analysis.id,JSON.stringify({date:dayKey,scannedAt,analyses:[analysis]}),{
+            expirationTtl:60*60*24*7,metadata:{date:dayKey,scannedAt,count:1}});
+          await env.ANALYSIS_KV.delete("observations:cache:v3");
+        }catch(error){console.error("Manual daily analysis archive failed",String(error));}
         try{await persistLatestSnapshot(env,symbol,result);}
         catch(error){result.storageWarnings=[...(result.storageWarnings||[]),"Latest snapshot could not be persisted"];console.error("Manual latest snapshot persistence failed",{symbol,timeframe,error:String(error)});}
         return Response.json({items:[result],triggered:true},{headers:{"Cache-Control":"no-store"}});
@@ -1877,6 +1923,29 @@ export default {
     await Promise.all(runners);
     const successful = outcomes.filter(x => x.status === "fulfilled" && x.value && !x.value.skipped).map(x => x.value);
     const failed = outcomes.filter(x => x.status === "rejected");
+    // One small archive write per scheduler batch captures every timeframe result,
+    // including WAIT, without adding one KV write per analysis.
+    if(successful.length&&env.ANALYSIS_KV){
+      try{
+        const scannedAt=new Date().toISOString();
+        const dayKey=new Date(Date.parse(scannedAt)+3*3600000).toISOString().slice(0,10);
+        const analyses=successful.map(result=>({
+          id:[result.symbol,result.timeframe,Date.parse(result.candleCloseTime)].join(":"),
+          symbol:result.symbol,timeframe:result.timeframe,
+          decision:result.analysis?.decision||"UNKNOWN",
+          candidateDirection:result.testing?.v2?.featureSnapshot?.candidateDirection||"NO TRADE",
+          selectedStrategy:result.testing?.v2?.selectedStrategy||"—",
+          scannedAt:result.generatedAt||scannedAt,
+          confidenceScore:Number(result.analysis?.confidenceScore)||0,
+          reason:String(result.analysis?.reason||"").slice(0,240),
+          risk:String(result.analysis?.risk||"").slice(0,140)
+        }));
+        await env.ANALYSIS_KV.put("analysis-day:"+dayKey+":"+runId,JSON.stringify({date:dayKey,scannedAt,analyses}),{
+          expirationTtl:60*60*24*7,metadata:{date:dayKey,scannedAt,count:analyses.length}
+        });
+        try{await env.ANALYSIS_KV.delete("observations:cache:v3");}catch(cacheError){console.error("Daily analysis cache invalidation failed",String(cacheError));}
+      }catch(error){console.error("Daily analysis batch archive failed",String(error));}
+    }
     // Persist one combined snapshot per symbol every five minutes, instead of
     // writing latest + history + lock for every timeframe execution.
     const hasCatchupResults = successful.some(result => tasks.some(task => task.retry && task.symbol === result.symbol && task.timeframe === result.timeframe));
