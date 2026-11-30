@@ -231,7 +231,8 @@ function evaluateV2({symbol,timeframe,data,market,now=Date.now(),accountEquity=n
     "30m":extractTraderIntelligence(thirty,data?.derivatives,market),
     entry:extractTraderIntelligence(entry,data?.derivatives,market)
   };
-  const strategies=strategyScores(se,regime,intelligence.entry);\n  const candleForecast=strategies.candlePressure||assessCandlePressure(se,intelligence.entry);
+  const strategies=strategyScores(se,regime,intelligence.entry);
+  const candleForecast=strategies.candlePressure||assessCandlePressure(se,intelligence.entry);
   const eligible=Object.entries(strategies).filter(([k,v])=>v.direction!==0&&v.score>0);
   eligible.sort((a,b)=>b[1].score-a[1].score);
   const selected=eligible[0]||null;
