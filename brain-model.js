@@ -115,18 +115,29 @@ function metrics(rows,labels,model){
 }
 
 export function trainBrainModel(records,now=Date.now()){
-  const rows=[];
+  // Historical replay and live paper ledgers can describe the same closed candle.
+  // Keep one observation per symbol/timeframe/candle/direction and prefer the
+  // live paper result because it uses the actual scheduled entry snapshot.
+  const unique=new Map();
+  let duplicateSamplesExcluded=0;
   for(const r of records||[]){
     if(!["CORRECT","WRONG"].includes(r?.outcome))continue;
     const features=brainFeatures(r);
     if(!features)continue;
-    rows.push({features,label:r.outcome==="CORRECT"?1:0,time:Date.parse(r.decidedAt||"")||0});
+    const time=Date.parse(r.candleCloseTime||r.decidedAt||"")||0;
+    const key=[r.symbol||"UNKNOWN",r.timeframe||"UNKNOWN",time,features[0]].join("|");
+    const row={features,label:r.outcome==="CORRECT"?1:0,time,historical:r.historical===true};
+    const previous=unique.get(key);
+    if(previous){
+      duplicateSamplesExcluded++;
+      if(previous.historical&&!row.historical)unique.set(key,row);
+    }else unique.set(key,row);
   }
-  rows.sort((a,b)=>a.time-b.time);
+  const rows=[...unique.values()].sort((a,b)=>a.time-b.time);
   const usable=rows.slice(-MAX_TRAINING_SAMPLES);
   const positives=usable.filter(x=>x.label===1).length,negatives=usable.length-positives;
   const longCandidates=usable.filter(x=>x.features[0]===1).length,shortCandidates=usable.length-longCandidates;
-  const base={schema:FEATURE_SCHEMA,trainedAt:new Date(now).toISOString(),samples:usable.length,positive:positives,negative:negatives,longCandidates,shortCandidates};
+  const base={schema:FEATURE_SCHEMA,trainedAt:new Date(now).toISOString(),samples:usable.length,duplicateSamplesExcluded,positive:positives,negative:negatives,longCandidates,shortCandidates};
   if(usable.length<MIN_TRAINING_SAMPLES||positives<MIN_PER_CLASS||negatives<MIN_PER_CLASS||longCandidates<MIN_PER_DIRECTION||shortCandidates<MIN_PER_DIRECTION){
     return {status:{...base,status:"COLLECTING_DATA",minimumSamples:MIN_TRAINING_SAMPLES,minimumPerClass:MIN_PER_CLASS,maximumTrainingSamples:MAX_TRAINING_SAMPLES,minimumPerDirection:MIN_PER_DIRECTION,message:"প্রশিক্ষণের জন্য অন্তত ৪০০টি যাচাইকৃত ফল, প্রতিটি শ্রেণিতে ১২০টি এবং LONG/SHORT উভয় দিকে অন্তত ৬০টি করে নমুনা প্রয়োজন"},model:null};
   }
