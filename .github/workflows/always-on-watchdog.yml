@@ -1,0 +1,61 @@
+name: Always-on Worker Watchdog
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: always-on-worker-watchdog
+  cancel-in-progress: true
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check public Worker, scheduler heartbeat, and brain
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORKER="https://crypto-ai-market-worker.bolvalmanus.workers.dev"
+          PAGES="https://crypto-ai-market.pages.dev"
+          curl --retry 3 --retry-delay 5 --retry-all-errors --max-time 25 -fsS "$WORKER/" -o /tmp/worker.json
+          jq -e '.ok == true and .analysisKv == true' /tmp/worker.json >/dev/null
+
+          curl --retry 3 --retry-delay 5 --retry-all-errors --max-time 25 -fsS "$WORKER/scheduler/heartbeat" -o /tmp/heartbeat.json
+          curl --retry 3 --retry-delay 5 --retry-all-errors --max-time 25 -fsS "$WORKER/brain/status" -o /tmp/brain.json
+          curl --retry 3 --retry-delay 5 --retry-all-errors --max-time 25 -fsS "$PAGES/api/scheduler-heartbeat" -o /tmp/pages-heartbeat.json
+
+          jq -e '.status == "OK" and .heartbeat.lastCompletedAt != null and .ageSeconds <= 420' /tmp/heartbeat.json >/dev/null
+          jq -e '.status == "OK" and .heartbeat.lastCompletedAt != null' /tmp/pages-heartbeat.json >/dev/null
+          jq -e '.historicalError == null' /tmp/brain.json >/dev/null
+
+          echo "Worker health, KV binding, scheduler heartbeat, Pages proxy, and brain endpoint are healthy."
+          jq '{status:.status.status, modelAvailable, modelSamples, mode, historicalBackfill:{status:.historicalBackfill.status,stored:.historicalBackfill.stored,target:.historicalBackfill.targetLabels,updatedAt:.historicalBackfill.updatedAt}}' /tmp/brain.json
+
+      - name: Send email alert when watchdog detects a failure
+        if: failure()
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_EMAIL_FROM: ${{ secrets.ALERT_EMAIL_FROM }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${RESEND_API_KEY:-}" || -z "${ALERT_EMAIL_TO:-}" || -z "${ALERT_EMAIL_FROM:-}" ]]; then
+            echo "::warning::Watchdog detected a failure, but email is not configured. Add RESEND_API_KEY, ALERT_EMAIL_TO, and ALERT_EMAIL_FROM repository secrets."
+            exit 0
+          fi
+          payload=$(jq -n --arg from "$ALERT_EMAIL_FROM" --arg to "$ALERT_EMAIL_TO" \
+            --arg subject "Crypto AI Market: Worker watchdog alert" \
+            --arg body "The scheduled watchdog detected an unhealthy Worker, stale scheduler heartbeat, Pages heartbeat failure, or brain status error. Check the latest GitHub Actions run and Cloudflare Worker logs. This alert does not mean trading decisions were executed." \
+            '{from:$from,to:[$to],subject:$subject,text:$body}')
+          curl --retry 2 --max-time 25 -fsS https://api.resend.com/emails \
+            -H "Authorization: Bearer $RESEND_API_KEY" \
+            -H "Content-Type: application/json" \
+            -d "$payload"
