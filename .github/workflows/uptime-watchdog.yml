@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  issues: write
 concurrency:
   group: production-uptime-watchdog
   cancel-in-progress: false
@@ -47,8 +48,8 @@ jobs:
           jq -e '.mode == "SHADOW_ONLY" and .liveDecisionImpact == false and
             (.status.status | type == "string") and .status.status != "TRAINING_ERROR" and
             .status.modelSchema == "v2-brain-features-3" and
-            .status.maximumTrainingSamples == 1200 and
-            .historicalBackfill.targetLabels == 1200 and
+            .status.maximumTrainingSamples == 4000 and
+            .historicalBackfill.targetLabels == 4000 and
             (.scanDiagnostics.errors | type == "array") and
             (.historicalBackfill.status | type == "string") and
             (.ledger.scanErrors >= 0) and
@@ -76,6 +77,38 @@ jobs:
             fi
             echo "$symbol 30m indicator decision=$decision candleClose=$actual_close expected=$(date -u -d "@$expected_sec" --iso-8601=seconds)"
           done
+      - name: Create or update a production incident for manual review
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = "Production watchdog detected a service problem";
+            const runUrl = `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const body = [
+              "The automated production watchdog failed one or more health checks.",
+              "",
+              `- Workflow run: ${runUrl}`,
+              `- Commit: ${context.sha}`,
+              `- Branch: ${context.ref}`,
+              "",
+              "Please open the workflow run to see the failing check and logs. Transient network errors are retried automatically; this issue is an escalation for problems that remain after retries.",
+              "",
+              "No live trading rules were changed by this watchdog. Do not apply a code change without reviewing the failure first."
+            ].join("\\n");
+            const existing = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: "open",
+              per_page: 100
+            });
+            const incident = existing.data.find(issue => !issue.pull_request && issue.title === title);
+            if (incident) {
+              await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: incident.number, body });
+              core.info(`Updated existing incident #${incident.number}`);
+            } else {
+              const created = await github.rest.issues.create({ owner: context.repo.owner, repo: context.repo.repo, title, body });
+              core.warning(`Created incident #${created.data.number}`);
+            }
           echo "All production uptime checks passed."
           jq '{timestamp,analysisKv,routes}' /tmp/worker-health.json
           jq '{status,ageSeconds,staleAfterSeconds,lastCompletedAt:.heartbeat.lastCompletedAt,successfulAnalyses:.heartbeat.successfulAnalyses,failedAnalyses:.heartbeat.failedAnalyses,marketFetchErrors:.heartbeat.marketFetchErrors}' /tmp/heartbeat.json
