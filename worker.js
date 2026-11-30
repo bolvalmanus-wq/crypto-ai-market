@@ -6,6 +6,7 @@ import { requestGeminiShadowReview } from "./gemini-shadow-review.js";
 import { forecastWithGoogleTimesFM } from "./timesfm-bigquery.js";
 import { shouldPersistSchedulerHeartbeat, SCHEDULER_HEARTBEAT_STALE_AFTER_SECONDS } from "./scheduler-heartbeat.js";
 import { runHistoricalBrainBackfill } from "./historical-brain-backfill.js";
+import { shouldCheckSchedulerCatchup } from "./scheduler-catchup.js";
 import { onRequestGet as fetchMarketResponse } from "./functions/api/market.js";
 const PAGE_URL = "https://crypto-ai-market.pages.dev";
 
@@ -1835,9 +1836,10 @@ export default {
       if (minute === 0 && scheduledDate.getUTCHours() % 4 === 0) tasks.push({symbol,timeframe:"4h"});
 
       // Catch up missed 30m/4h runs after a transient exchange, CPU, or KV failure.
-      // Every five minutes, compare the newest confirmed candle with the stored result.
+      // Check at each five-minute interval and each of the four minutes after a half-hour boundary.
+      // This catches a 30m candle that closed milliseconds after the scheduled boundary run.
       // Re-run only the timeframe whose closed-candle result is missing or behind.
-      if (minute % 5 === 0 && !marketDataBySymbol[symbol]?.__fetchError) {
+      if (shouldCheckSchedulerCatchup(scheduledDate) && !marketDataBySymbol[symbol]?.__fetchError) {
         try {
           const snapshot = await env.ANALYSIS_KV.get("latest:" + symbol, "json") || {};
           const retryFrames = [
@@ -1877,7 +1879,8 @@ export default {
     const failed = outcomes.filter(x => x.status === "rejected");
     // Persist one combined snapshot per symbol every five minutes, instead of
     // writing latest + history + lock for every timeframe execution.
-    if (minute % 5 === 0) {
+    const hasCatchupResults = successful.some(result => tasks.some(task => task.retry && task.symbol === result.symbol && task.timeframe === result.timeframe));
+    if (minute % 5 === 0 || hasCatchupResults) {
       for (const symbol of ["BTC", "SOL"]) {
         const symbolResults = successful.filter(x => x.symbol === symbol);
         if (symbolResults.length) {
@@ -1893,7 +1896,7 @@ export default {
       }
     }
     if (failed.length) console.error("Scheduled analysis failures:", failed.map(x => String(x.reason)));
-    console.log("Scheduled analysis finished", { scheduledTime: controller.scheduledTime, success: successful.length, failed: failed.length, persistedSymbols: minute % 5 === 0 ? 2 : 0 });
+    console.log("Scheduled analysis finished", { scheduledTime: controller.scheduledTime, success: successful.length, failed: failed.length, persistedSymbols: (minute % 5 === 0 || hasCatchupResults) ? 2 : 0 });
     // Backfill a small number of historical V2 samples per tick. This is
     // isolated from live decisions and uses public Bybit linear-perpetual klines.
     try{
