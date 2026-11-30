@@ -112,9 +112,9 @@ async function ensureHistory(env){
     (state.status==="INSUFFICIENT_VERIFIED_SAMPLES"||(state.status==="COMPLETE"&&Number(state.stored||0)<TARGET_LABELS));
   if(state?.schema==="bybit-v2-history-v6"&&state.status!=="FETCHING"&&!needsExpansion&&
     (state.status!=="COMPLETE"||Number(state.stored||0)>=TARGET_LABELS||state.status==="HISTORY_EXHAUSTED"))return state;
-  const historyPages=needsExpansion
-    ?Math.min(MAX_HISTORY_PAGES,Number(state.historyPages||HISTORY_PAGES)+2)
-    :HISTORY_PAGES;
+  const historyPages=state?.schema==="bybit-v2-history-v6"&&state.status==="FETCHING"
+    ?Math.min(MAX_HISTORY_PAGES,Number(state.historyPages||HISTORY_PAGES))
+    :needsExpansion?Math.min(MAX_HISTORY_PAGES,Number(state.historyPages||HISTORY_PAGES)+2):HISTORY_PAGES;
   if(needsExpansion&&historyPages<=Number(state.historyPages||HISTORY_PAGES)){
     state.status="HISTORY_EXHAUSTED";state.updatedAt=new Date().toISOString();
     await env.ANALYSIS_KV.put(stateKey,JSON.stringify(state),{expirationTtl:60*60*24*180});
