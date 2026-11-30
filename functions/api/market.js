@@ -45,7 +45,7 @@ export async function onRequestGet({ request }) {
       return { ...payload.result, _serverTime: Number(payload.time) };
     };
     const symbolCode = symbol + "USDT";
-    const [tickerResult, k30, k60, k240, oi30, oi60, ratio30, ratio60, orderbook, funding] = await Promise.all([
+    const [tickerResult, k30, k60, k240, oi30, oi60, ratio30, ratio60, orderbook, funding, recentTrades] = await Promise.all([
       bybitGet("/v5/market/tickers?category=linear&symbol=" + symbolCode),
       bybitGet("/v5/market/kline?category=linear&symbol=" + symbolCode + "&interval=30&limit=1000"),
       bybitGet("/v5/market/kline?category=linear&symbol=" + symbolCode + "&interval=60&limit=1000"),
@@ -55,7 +55,8 @@ export async function onRequestGet({ request }) {
       bybitGet("/v5/market/account-ratio?category=linear&symbol=" + symbolCode + "&period=30min&limit=2").catch(() => null),
       bybitGet("/v5/market/account-ratio?category=linear&symbol=" + symbolCode + "&period=1h&limit=2").catch(() => null),
       bybitGet("/v5/market/orderbook?category=linear&symbol=" + symbolCode + "&limit=25").catch(() => null),
-      bybitGet("/v5/market/funding/history?category=linear&symbol=" + symbolCode + "&limit=2").catch(() => null)
+      bybitGet("/v5/market/funding/history?category=linear&symbol=" + symbolCode + "&limit=2").catch(() => null),
+      bybitGet("/v5/market/recent-trade?category=linear&symbol=" + symbolCode + "&limit=1000").catch(() => null)
     ]);
     const ticker = tickerResult.list?.[0];
     const timestamp = Number(tickerResult._serverTime);
@@ -73,6 +74,12 @@ export async function onRequestGet({ request }) {
     const candles={"30m":mapBars(k30.list,1800000),"1h":mapBars(k60.list,3600000),"4h":mapBars(k240.list,14400000)};
     if(!Number.isFinite(timestamp)||timestamp<=0||timestamp>Date.now()+10000||ageSeconds>180||!ticker||!Number.isFinite(Number(ticker.lastPrice))||Number(ticker.lastPrice)<=0||!Number.isFinite(Number(ticker.prevPrice24h))||Number(ticker.prevPrice24h)<=0||!Number.isFinite(Number(ticker.bid1Price))||!Number.isFinite(Number(ticker.ask1Price))||Number(ticker.bid1Price)<=0||Number(ticker.ask1Price)<=0||Number(ticker.ask1Price)<Number(ticker.bid1Price)||Object.values(candles).some(rows=>rows.length<30))throw new Error("Bybit returned invalid or incomplete market data");
     const prev = Number(ticker.prevPrice24h);
+    const recentTradeRows=Array.isArray(recentTrades?.list)?recentTrades.list:[];
+    const tradeFlow=recentTradeRows.length?{
+      buyVolume:recentTradeRows.filter(x=>x.side==="Buy").reduce((sum,x)=>sum+(Number(x.size)||0),0),
+      sellVolume:recentTradeRows.filter(x=>x.side==="Sell").reduce((sum,x)=>sum+(Number(x.size)||0),0),
+      sampleCount:recentTradeRows.length,source:"BYBIT_RECENT_EXECUTED_TRADES"
+    }:null;
     return Response.json({
       symbol, instrument:symbolCode, source:"Bybit USDT perpetual",
       fetchedAt:new Date().toISOString(), marketTimestamp:new Date(timestamp).toISOString(), ageSeconds:Math.max(0,ageSeconds),
@@ -83,7 +90,8 @@ export async function onRequestGet({ request }) {
         longShort30m:ratio30?.list?.map(x=>({long:Number(x.buyRatio),short:Number(x.sellRatio),time:Number(x.timestamp)}))||[],
         longShort1h:ratio60?.list?.map(x=>({long:Number(x.buyRatio),short:Number(x.sellRatio),time:Number(x.timestamp)}))||[],
         orderbook:orderbook?.b&&orderbook?.a?{bids:orderbook.b.map(x=>[Number(x[0]),Number(x[1])]),asks:orderbook.a.map(x=>[Number(x[0]),Number(x[1])]),time:Number(orderbook.ts)}:null,
-        fundingHistory:funding?.list?.map(x=>({rate:Number(x.fundingRate),time:Number(x.fundingRateTimestamp)}))||[]
+        fundingHistory:funding?.list?.map(x=>({rate:Number(x.fundingRate),time:Number(x.fundingRateTimestamp)}))||[],
+        tradeFlow
       },
       candles
     },{headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
