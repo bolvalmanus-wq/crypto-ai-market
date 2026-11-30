@@ -4,6 +4,7 @@ import { trainBrainModel } from "./brain-model.js";
 import { buildDailyReview } from "./brain-review.js";
 import { requestGeminiShadowReview } from "./gemini-shadow-review.js";
 import { forecastWithGoogleTimesFM } from "./timesfm-bigquery.js";
+import { shouldPersistSchedulerHeartbeat, SCHEDULER_HEARTBEAT_STALE_AFTER_SECONDS } from "./scheduler-heartbeat.js";
 import { onRequestGet as fetchMarketResponse } from "./functions/api/market.js";
 const PAGE_URL = "https://crypto-ai-market.pages.dev";
 
@@ -1559,13 +1560,13 @@ export default {
       if (!env.ANALYSIS_KV) return Response.json({ ok:false, status:"UNAVAILABLE", error:"ANALYSIS_KV binding is missing" }, { status:503, headers:{"Cache-Control":"no-store"} });
       try {
         const heartbeat = await env.ANALYSIS_KV.get("scheduler:heartbeat:v1", "json");
-        if (!heartbeat) return Response.json({ ok:false, status:"NO_HEARTBEAT", staleAfterSeconds:180, checkedAt:new Date().toISOString() }, { status:503, headers:{"Cache-Control":"no-store"} });
+        if (!heartbeat) return Response.json({ ok:false, status:"NO_HEARTBEAT", staleAfterSeconds:SCHEDULER_HEARTBEAT_STALE_AFTER_SECONDS, checkedAt:new Date().toISOString() }, { status:503, headers:{"Cache-Control":"no-store"} });
         const now = Date.now();
         const completedAt = Date.parse(heartbeat.lastCompletedAt || "");
         const startedAt = Date.parse(heartbeat.startedAt || "");
         const referenceAt = Number.isFinite(completedAt) ? completedAt : startedAt;
         const ageSeconds = Number.isFinite(referenceAt) ? Math.max(0, Math.round((now-referenceAt)/1000)) : null;
-        const stale = ageSeconds === null || ageSeconds > 180;
+        const stale = ageSeconds === null || ageSeconds > SCHEDULER_HEARTBEAT_STALE_AFTER_SECONDS;
         const status = stale ? "STALE" : heartbeat.status;
         return Response.json({
           ok: !stale && ["OK","RUNNING"].includes(status),
@@ -1775,9 +1776,9 @@ export default {
     const scheduledDate = new Date(controller.scheduledTime);
     const heartbeatKey = "scheduler:heartbeat:v1";
     const runId = String(Number(controller.scheduledTime) || Date.now());
-    // KV Free includes only 1,000 writes/day. Keep durable heartbeat writes to
-    // one update every 15 minutes; the scheduler itself still runs every minute.
-    const shouldPersistHeartbeat = scheduledDate.getUTCMinutes() % 15 === 0;
+    // Keep heartbeat writes to one every five minutes (288/day), within the KV
+    // free write budget while allowing the health check to detect missed Cron runs.
+    const shouldPersistHeartbeat = shouldPersistSchedulerHeartbeat(scheduledDate);
     const minute = scheduledDate.getUTCMinutes();
     // Daily verified-outcome review runs after the 02:20 UTC maturity pass.
     if(scheduledDate.getUTCHours()===2&&minute===27){
