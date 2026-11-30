@@ -1153,7 +1153,7 @@ async function runOne(env, symbol, tf, options = {}) {
       const existingDecision = await env.ANALYSIS_KV.get("decision:" + decisionId, "json");
       if (!existingDecision) {
         await env.ANALYSIS_KV.put("decision:" + decisionId, JSON.stringify(decisionRecord), {expirationTtl:60*60*24*11,metadata:{id:decisionRecord.id,symbol:decisionRecord.symbol,timeframe:decisionRecord.timeframe,decision:decisionRecord.decision,decidedAt:decisionRecord.decidedAt,outcome:decisionRecord.outcome}});
-        try{await env.ANALYSIS_KV.delete("observations:cache:v2");}catch(cacheError){console.error("Observation cache invalidation failed",String(cacheError));}
+        try{await env.ANALYSIS_KV.delete("observations:cache:v3");}catch(cacheError){console.error("Observation cache invalidation failed",String(cacheError));}
       }
     }catch(error){
       result.storageWarnings=[...(result.storageWarnings||[]),"Legacy decision ledger unavailable"];
@@ -1185,6 +1185,26 @@ async function runOne(env, symbol, tf, options = {}) {
   }catch(error){
     result.storageWarnings=[...(result.storageWarnings||[]),"V2 scan diagnostics unavailable"];
     console.error("V2 scan diagnostic write failed",{v2ScanId,error:String(error)});
+  }
+  // Compact daily archive: one deduplicated record per symbol/timeframe/closed candle.
+  // KV metadata carries the display fields, avoiding a large fan-out of per-record reads.
+  try{
+    const scannedAt=result.generatedAt;
+    const dayKey=new Date(Date.parse(scannedAt)+3*3600000).toISOString().slice(0,10);
+    const archive={
+      id:v2ScanId,symbol,timeframe:tf,decision:result.analysis?.decision||"UNKNOWN",
+      candidateDirection:candidateDecision,selectedStrategy:String(v2Testing.selectedStrategy||"—").slice(0,100),
+      scannedAt,entryPrice:Number.isFinite(Number(market.ticker.last))?Number(market.ticker.last):null,
+      confidenceScore:Number(result.analysis?.confidenceScore)||0,
+      reason:String(result.analysis?.reason||"").slice(0,240),
+      risk:String(result.analysis?.risk||"").slice(0,140)
+    };
+    await env.ANALYSIS_KV.put("analysis-day:"+dayKey+":"+v2ScanId,JSON.stringify(archive),{
+      expirationTtl:60*60*24*7,metadata:archive
+    });
+  }catch(error){
+    result.storageWarnings=[...(result.storageWarnings||[]),"Daily analysis archive unavailable"];
+    console.error("Daily analysis archive write failed",{v2ScanId,error:String(error)});
   }
   // Separate V2 paper-trade ledger. It never sends alerts or affects legacy decisions.
   const candidateEntry=Number(market.ticker.last);
@@ -1400,7 +1420,7 @@ async function evaluateMaturedDecisions(env) {
     }
     try{
       await env.ANALYSIS_KV.put(item.key,JSON.stringify(r),{expirationTtl:60*60*24*11,metadata:{id:r.id,symbol:r.symbol,timeframe:r.timeframe,decision:r.decision,decidedAt:r.decidedAt,outcome:r.outcome}});
-      try{await env.ANALYSIS_KV.delete("observations:cache:v2");}catch(cacheError){console.error("Observation cache invalidation failed",String(cacheError));}
+      try{await env.ANALYSIS_KV.delete("observations:cache:v3");}catch(cacheError){console.error("Observation cache invalidation failed",String(cacheError));}
     }catch(error){
       console.error("Matured decision ledger update failed",{key:item.key,error:String(error)});
     }
@@ -1677,8 +1697,8 @@ export default {
         const days=Math.max(1,Math.min(5,Number(url.searchParams.get("days"))||5));
         // Reuse a short-lived KV cache so the dashboard does not consume KV list quota
         // on every one-minute browser refresh.
-        const cached=await env.ANALYSIS_KV.get("observations:cache:v2","json");
-        if(cached&&cached.days===days&&Number.isFinite(Date.parse(cached.generatedAt))&&Date.now()-Date.parse(cached.generatedAt)<55000) {
+        const cached=await env.ANALYSIS_KV.get("observations:cache:v3","json");
+        if(cached&&cached.days===days&&Number.isFinite(Date.parse(cached.generatedAt))&&Date.now()-Date.parse(cached.generatedAt)<300000) {
           return Response.json(cached,{headers:{"Cache-Control":"no-store","X-Observations-Cache":"HIT"}});
         }
         const now=Date.now(), mskNow=new Date(now+3*3600000);
@@ -1713,16 +1733,15 @@ export default {
         records.sort((a,b)=>Date.parse(b.decidedAt)-Date.parse(a.decidedAt));
         // Daily sheets are calendar days from 00:00 to 24:00 Europe/Moscow.
         const scanSince=mskMidnightUtc-(days-1)*86400000;
+        // A compact per-day index stores display fields in KV metadata, so this page
+        // needs one bounded list operation rather than reading hundreds of scan blobs.
         const scans=[];let scanCursor;
         do{
-          const page=await env.ANALYSIS_KV.list({prefix:"v2scan:",limit:1000,...(scanCursor?{cursor:scanCursor}:{})});
-          const candidates=(page.keys||[]).filter(item=>{const at=Date.parse(item.metadata?.scannedAt||"");return Number.isFinite(at)&&at>=scanSince&&at<=now;});
-          for(let offset=0;offset<candidates.length;offset+=40){
-            const values=await Promise.all(candidates.slice(offset,offset+40).map(async item=>{
-              try{return await env.ANALYSIS_KV.get(item.name,"json");}
-              catch(error){console.error("Daily analysis record read failed",{key:item.name,error:String(error)});return null;}
-            }));
-            for(const row of values){const at=Date.parse(row?.scannedAt||"");if(row&&Number.isFinite(at)&&at>=scanSince&&at<=now)scans.push(row);}
+          const page=await env.ANALYSIS_KV.list({prefix:"analysis-day:",limit:1000,...(scanCursor?{cursor:scanCursor}:{})});
+          for(const item of page.keys||[]){
+            const row=item.metadata||{};
+            const at=Date.parse(row.scannedAt||"");
+            if(Number.isFinite(at)&&at>=scanSince&&at<=now)scans.push(row);
           }
           scanCursor=page.list_complete?undefined:page.cursor;
         }while(scanCursor);
@@ -1766,7 +1785,7 @@ export default {
           summary:summary(records),summary24h:summary(todayRecords),daily,
           records24h:todayRecords.map(project),records:records.map(project)
         };
-        try{await env.ANALYSIS_KV.put("observations:cache:v2",JSON.stringify(payload),{expirationTtl:360});}
+        try{await env.ANALYSIS_KV.put("observations:cache:v3",JSON.stringify(payload),{expirationTtl:360});}
         catch(cacheError){console.error("Observations cache write failed",String(cacheError));}
         return Response.json(payload,{headers:{"Cache-Control":"no-store","X-Observations-Cache":"MISS"}});
       } catch(error) {
