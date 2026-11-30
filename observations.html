@@ -21,17 +21,17 @@ a{color:#9bcaff;text-decoration:none}.back{display:block;margin-bottom:12px}h1{f
 .empty{color:var(--muted);padding:15px 0}.foot{color:var(--muted);font-size:12px;padding:3px 4px 22px}
 .dayArchive{border:1px solid #304966;background:#14243a;border-radius:13px;margin:9px 0;overflow:hidden}.dayArchive>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px;cursor:pointer}.dayArchive>summary::-webkit-details-marker{display:none}.dayArchive>summary b{display:block;color:#f4f7ff}.dayArchive>summary small{display:block;color:#a6b5ca;font-size:12px;margin-top:3px}.archiveBody{padding:0 12px 12px}.archiveMetrics{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}@media(min-width:620px){.grid{grid-template-columns:repeat(5,minmax(0,1fr))}.card{padding:21px}.stat{min-height:95px}}
 </style></head><body>
-<header class="card"><a class="back" href="/">← BTC / SOL মার্কেটে ফিরে যান</a><div class="head"><div><h1>গত ৩০ দিনের সিদ্ধান্ত পর্যবেক্ষণ</h1><div class="muted">BTC ও SOL · LONG / SHORT / WAIT · প্রতিটি সম্পন্ন বিশ্লেষণ</div></div><button class="refresh" onclick="load()">রিফ্রেশ</button></div><p class="muted">প্রতিটি সম্পন্ন ক্যান্ডেল বিশ্লেষণ—LONG, SHORT অথবা WAIT—এখানে জমা হবে। ফল যাচাই হলে ফলাফলও দেখাবে; সংরক্ষণ ৪৫ দিন।</p><div class="muted" id="stamp">তথ্য লোড হচ্ছে…</div></header>
+<header class="card"><a class="back" href="/">← BTC / SOL মার্কেটে ফিরে যান</a><div class="head"><div><h1>গত ৩০ দিনের সিদ্ধান্ত পর্যবেক্ষণ</h1><div class="muted">BTC ও SOL · LONG / SHORT · প্রতিটি সম্পন্ন বিশ্লেষণ</div></div><button class="refresh" onclick="load()">রিফ্রেশ</button></div><p class="muted">শুধু সম্পন্ন LONG ও SHORT সিদ্ধান্ত এখানে জমা হবে। ফল যাচাই হলে ফলাফলও দেখাবে; সংরক্ষণ ৪৫ দিন।</p><div class="muted" id="stamp">তথ্য লোড হচ্ছে…</div></header>
 <section class="card"><h2>৩০ দিনের হিসাব · সিদ্ধান্তের ধরন অনুযায়ী</h2><div class="grid" id="stats"></div><div class="listhead"><b id="listTitle">সব সিদ্ধান্তের বিস্তারিত</b><span class="pill" id="count">০টি</span></div><div id="records"></div></section>
-<section class="card" id="fiveDayCard"><h2>৩০ দিনের ধারাবাহিক শিট</h2><p class="muted">প্রতিদিনের সব LONG / SHORT / WAIT আলাদা শিটে জমা হবে। সর্বশেষ ৩০ দিনের শিট এখানে থাকবে; সার্ভারে রেকর্ড ৪৫ দিন রাখা হবে।</p><div class="dayTabs" id="dayTabs"></div><div class="listhead"><b id="dayTitle">আজকের শিট</b><span class="pill" id="dayCount">০টি</span></div><div class="daySummary" id="daySummary"></div><div id="dayRecords"></div></section>
+<section class="card" id="fiveDayCard"><h2>৩০ দিনের ধারাবাহিক শিট</h2><p class="muted">প্রতিদিনের LONG ও SHORT সিদ্ধান্ত আলাদা শিটে জমা হবে। সর্বশেষ ৩০ দিনের শিট এখানে থাকবে; সার্ভারে রেকর্ড ৪৫ দিন রাখা হবে।</p><div class="dayTabs" id="dayTabs"></div><div class="listhead"><b id="dayTitle">আজকের শিট</b><span class="pill" id="dayCount">০টি</span></div><div class="daySummary" id="daySummary"></div><div id="dayRecords"></div></section>
 <div class="foot">সময় মস্কো সময় (UTC+3)। প্রতিটি সিদ্ধান্তে দেখানো USD হলো সিদ্ধান্তের সময় BTC/SOL-এর বাজারদর; এটি ট্রেডে বিনিয়োগ করা মোট ডলার নয়, কারণ পজিশনের আলাদা পরিমাণ সংরক্ষিত নেই। সঠিক/ভুল কেবল সময় পূর্ণ হয়ে যাচাই হওয়া সিদ্ধান্তে গণনা করা হয়।</div>
 <script>
 let data=null,active="ALL",activeDay=4;
 const $=id=>document.getElementById(id);
 const fmt=n=>n===null||n===undefined||!Number.isFinite(Number(n))?"—":Number(n).toLocaleString("en-US",{maximumFractionDigits:2});
-const labels={ALL:"সব সিদ্ধান্ত",WAIT:"WAIT / কোনো ট্রেড নয়",BTC_LONG:"BTC LONG",BTC_SHORT:"BTC SHORT",SOL_LONG:"SOL LONG",SOL_SHORT:"SOL SHORT",LONG:"সব LONG",SHORT:"সব SHORT",CORRECT:"সঠিক সিদ্ধান্ত",WRONG:"ভুল সিদ্ধান্ত",PENDING:"অপেক্ষমাণ"};
+const labels={ALL:"সব সিদ্ধান্ত",BTC_LONG:"BTC LONG",BTC_SHORT:"BTC SHORT",SOL_LONG:"SOL LONG",SOL_SHORT:"SOL SHORT",LONG:"সব LONG",SHORT:"সব SHORT",CORRECT:"সঠিক সিদ্ধান্ত",WRONG:"ভুল সিদ্ধান্ত",PENDING:"অপেক্ষমাণ"};
 function buttons(s){
- const a=[["মোট সিদ্ধান্ত",s.total??0,"ALL",""],["WAIT / কোনো ট্রেড নয়",s.wait??0,"WAIT","wait"],["BTC · LONG",s.btcLong??0,"BTC_LONG","long"],["BTC · SHORT",s.btcShort??0,"BTC_SHORT","short"],["SOL · LONG",s.solLong??0,"SOL_LONG","long"],["SOL · SHORT",s.solShort??0,"SOL_SHORT","short"],["মোট LONG",s.long??0,"LONG","long"],["মোট SHORT",s.short??0,"SHORT","short"],["সঠিক সিদ্ধান্ত",s.correct??0,"CORRECT","good"],["ভুল সিদ্ধান্ত",s.wrong??0,"WRONG","bad"],["অপেক্ষমাণ",s.pending??0,"PENDING","wait"]];
+ const a=[["মোট সিদ্ধান্ত",s.total??0,"ALL",""],["BTC · LONG",s.btcLong??0,"BTC_LONG","long"],["BTC · SHORT",s.btcShort??0,"BTC_SHORT","short"],["SOL · LONG",s.solLong??0,"SOL_LONG","long"],["SOL · SHORT",s.solShort??0,"SOL_SHORT","short"],["মোট LONG",s.long??0,"LONG","long"],["মোট SHORT",s.short??0,"SHORT","short"],["সঠিক সিদ্ধান্ত",s.correct??0,"CORRECT","good"],["ভুল সিদ্ধান্ত",s.wrong??0,"WRONG","bad"],["অপেক্ষমাণ",s.pending??0,"PENDING","wait"]];
  $("stats").innerHTML=a.map(([n,v,k,c])=>'<button class="stat '+c+(active===k?' active':'')+'" onclick="choose(\''+k+'\')"><span>'+n+'</span><b>'+fmt(v)+'</b></button>').join("");
 }
 function time(v){return new Date(v).toLocaleString("bn-BD",{timeZone:"Europe/Moscow",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true})+" MSK"}
@@ -48,7 +48,6 @@ function render(){
  else if(active==="SOL_LONG")rows=all.filter(r=>r.symbol==="SOL"&&r.decision==="LONG");
  else if(active==="SOL_SHORT")rows=all.filter(r=>r.symbol==="SOL"&&r.decision==="SHORT");
  else if(active==="LONG"||active==="SHORT")rows=all.filter(r=>r.decision===active);
- else if(active==="WAIT")rows=all.filter(r=>r.decision==="WAIT"||r.decision==="NO TRADE");
  else if(active==="PENDING")rows=all.filter(r=>!["CORRECT","WRONG","NEUTRAL","UNVERIFIED"].includes(r.outcome));
  else if(active!=="ALL")rows=all.filter(r=>r.outcome===active);
  $("listTitle").textContent=labels[active];$("count").textContent=rows.length+"টি";
@@ -67,7 +66,7 @@ function renderDaily(){
   const rows=Array.isArray(d.records)?d.records:[];
   const date=new Date(d.date+"T12:00:00+03:00");
   const dateLabel=date.toLocaleDateString("bn-BD",{timeZone:"Europe/Moscow",weekday:"long",day:"numeric",month:"long",year:"numeric"});
-  const metrics=[["মোট",d.total||0],["LONG",d.long||0],["SHORT",d.short||0],["WAIT",d.wait||0],["সঠিক",d.correct||0],["ভুল",d.wrong||0],["অপেক্ষমাণ",(d.pending||0)+(d.neutral||0)+(d.unverified||0)]];
+  const metrics=[["মোট",d.total||0],["LONG",d.long||0],["SHORT",d.short||0],["সঠিক",d.correct||0],["ভুল",d.wrong||0],["অপেক্ষমাণ",(d.pending||0)+(d.neutral||0)+(d.unverified||0)]];
   const summary=metrics.map(([n,v])=>'<span class="pill">'+n+": "+fmt(v)+'</span>').join(" ");
   const details=rows.length?rows.slice().sort((a,b)=>Date.parse(b.decidedAt)-Date.parse(a.decidedAt)).map(recordCard).join(""):'<div class="empty">এই দিনে কোনো LONG/SHORT সিদ্ধান্ত জমা হয়নি।</div>';
   return '<details class="dayArchive"><summary><span><b>'+dateLabel+'</b><small>'+rows.length+'টি সিদ্ধান্ত · '+(d.correct||0)+' সঠিক · '+(d.wrong||0)+' ভুল</small></span><span class="pill">বিস্তারিত দেখুন</span></summary><div class="archiveBody"><div class="archiveMetrics">'+summary+'</div>'+details+'</div></details>';
