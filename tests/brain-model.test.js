@@ -48,3 +48,13 @@ test("brain distinguishes missing historical spread from a measured spread",()=>
  assert.equal(measured[12],1);
  assert.equal(missing[12],0);
 });
+
+test("brain excludes duplicate historical/live observations for the same candle",()=>{
+ const paper=Array.from({length:520},(_,i)=>sample(i,i%2));
+ const historical=paper.map((r,i)=>({...r,id:"history-"+i,historical:true,
+   featureSnapshot:{...r.featureSnapshot,spreadPct:null}}));
+ const result=trainBrainModel([...historical,...paper],Date.UTC(2026,1,1));
+ assert.equal(result.status.status,"SHADOW_MODEL_READY");
+ assert.equal(result.status.samples,520);
+ assert.equal(result.status.duplicateSamplesExcluded,520);
+});
