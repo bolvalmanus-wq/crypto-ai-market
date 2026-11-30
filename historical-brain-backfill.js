@@ -131,11 +131,17 @@ async function ensureHistory(env){
   await env.ANALYSIS_KV.put(stateKey,JSON.stringify(state),{expirationTtl:60*60*24*30});
   return state;
 }
-function makeReplayData(datasets,now,timeframe,bar){
+function makeReplayData(datasets,now){
   const candles={};
   for(const tf of Object.keys(INTERVALS)){
-    const step=INTERVALS[tf].ms;
-    candles[tf]=datasets[tf].filter(x=>x.confirmed&&x.time+step<=now).slice(-299);
+    const step=INTERVALS[tf].ms,bars=datasets[tf];
+    let lo=0,hi=bars.length;
+    while(lo<hi){
+      const mid=(lo+hi)>>1;
+      if(bars[mid].confirmed&&bars[mid].time+step<=now)lo=mid+1;
+      else hi=mid;
+    }
+    candles[tf]=bars.slice(Math.max(0,lo-299),lo);
   }
   return {candles};
 }
