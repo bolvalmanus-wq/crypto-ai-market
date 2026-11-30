@@ -71,7 +71,7 @@ jobs:
             else
               brain_code=$(curl -sS -w "%{http_code}" "https://crypto-ai-market-worker.bolvalmanus.workers.dev/brain/status?diagnostic=$(date +%s)" -o /tmp/brain_status || true)
             fi
-            if [ "$brain_code" = "200" ] && jq -e '.status.modelSchema == "v2-brain-features-6" and .historicalBackfill.status != "NOT_STARTED" and .historicalBackfill.targetLabels == 4000' /tmp/brain_status >/dev/null 2>&1; then
+            if [ "$brain_code" = "200" ] && jq -e '.status.modelSchema == "v2-brain-features-6" and .historicalBackfill.status != "NOT_STARTED" and .historicalBackfill.targetLabels == 4000 and .historicalError == null and (.historicalBackfill.downloadedFrames | length >= 2)' /tmp/brain_status >/dev/null 2>&1; then
               brain_ready=true
               echo "Brain v6 and historical collection initialized (attempt $attempt)"
               break
@@ -85,7 +85,7 @@ jobs:
             exit 1
           fi
           jq -e '.ledger.scans != null and .ledger.directionalCandidates != null and .ledger.noTradeScans != null and .ledger.total != null and (.historicalBackfill.symbols | index("ETH") != null) and (.historicalBackfill.symbols | index("XRP") != null)' /tmp/brain_status >/dev/null
-          jq '{status:.status.status,modelSchema:.status.modelSchema,recordsScanned:.status.recordsScanned,modelAvailable,historicalBackfill:{status:.historicalBackfill.status,symbols:.historicalBackfill.symbols,stored:.historicalBackfill.stored,target:.historicalBackfill.targetLabels,scanned:.historicalBackfill.scanned},ledger}' /tmp/brain_status
+          jq '{status:.status.status,modelSchema:.status.modelSchema,recordsScanned:.status.recordsScanned,modelAvailable,liveBrainIntegration,historicalError,historicalBackfill:{status:.historicalBackfill.status,symbols:.historicalBackfill.symbols,downloadedFrames:.historicalBackfill.downloadedFrames,totalFrames:.historicalBackfill.totalFrames,historyPages:.historicalBackfill.historyPages,stored:.historicalBackfill.stored,target:.historicalBackfill.targetLabels,scanned:.historicalBackfill.scanned},ledger}' /tmp/brain_status
           echo "V2 brain v6 and historical backfill endpoint: PASS"
           echo "Pages Worker health endpoint:"
           curl -sS -D /tmp/health_headers "https://crypto-ai-market.pages.dev/api/worker-health" -o /tmp/health_body || true
