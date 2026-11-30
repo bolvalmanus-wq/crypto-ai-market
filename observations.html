@@ -69,9 +69,9 @@ function render(){
 }
 function choose(k){active=k;if(data)render()}
 function renderUnavailable(message){
- const empty={total:0,btcLong:0,btcShort:0,solLong:0,solShort:0,long:0,short:0,correct:0,wrong:0,pending:0};
- buttons(empty);$("listTitle").textContent=labels[active];$("count").textContent="০টি";
- $("records").innerHTML='<div class="empty">'+(message||"এই তারিখে কোনো LONG বা SHORT সিদ্ধান্ত সংরক্ষিত হয়নি।")+'</div>';
+ $("listTitle").textContent=labels[active];$("count").textContent="—";
+ $("stats").innerHTML='<div class="muted" style="grid-column:1/-1">তথ্য লোড হয়নি—এটি শূন্য সিদ্ধান্তের প্রমাণ নয়।</div>';
+ $("records").innerHTML='<div class="empty">'+(message||"সার্ভার থেকে তথ্য পাওয়া যায়নি।")+'</div>';
 }
 async function load(){
  const date=$("selectedDate").value;updateDateButtons();
@@ -83,7 +83,12 @@ async function load(){
   if(d.date!==date||!d.summary||!Array.isArray(d.records))throw Error("সার্ভারের ডেটার ফরম্যাট সঠিক নয়");
   data=d;render();
   $("stamp").textContent="সর্বশেষ আপডেট: "+new Date(d.generatedAt).toLocaleString("bn-BD",{timeZone:"Europe/Moscow"})+" · শুধু নির্বাচিত দিনের তালিকা";
- }catch(e){data=null;renderUnavailable("সার্ভার থেকে তথ্য পাওয়া যায়নি: "+e.message);$("stamp").textContent="তথ্য লোড ব্যর্থ: "+e.message}
+ }catch(e){
+  const message="সার্ভার থেকে তথ্য পাওয়া যায়নি: "+e.message;
+  if(data&&data.date===date){render();$("records").insertAdjacentHTML("afterbegin",'<div class="empty">'+message+' · আগের সফলভাবে লোড হওয়া তথ্য দেখানো হচ্ছে।</div>');}
+  else{data=null;renderUnavailable(message);}
+  $("stamp").textContent="তথ্য লোড ব্যর্থ: "+e.message;
+ }
 }
 load();setInterval(()=>{updateCalendar();if($("selectedDate").value===today)load()},60000);
 </script></body></html>
