@@ -1905,7 +1905,7 @@ export default {
             const merged=new Map(current.filter(row=>row&&row.id).map(row=>[row.id,row]));
             for(const row of legacy){
               const prior=merged.get(row.id)||{};
-              merged.set(row.id,{...row,...prior,id:row.id,symbol:spec.symbol,timeframe:spec.timeframe});
+              merged.set(row.id,{...prior,...row,id:row.id,symbol:spec.symbol,timeframe:spec.timeframe,reason:prior.reason||row.reason||null});
             }
             const mergedRecords=[...merged.values()].sort((a,b)=>Date.parse(a.decidedAt)-Date.parse(b.decidedAt));
             const shard={date,symbol:spec.symbol,timeframe:spec.timeframe,records:mergedRecords};
