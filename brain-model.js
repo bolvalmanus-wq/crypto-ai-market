@@ -107,6 +107,8 @@ export function brainFeatures(record){
   }
   const scores=snap.scoreBreakdown||{};
   for(const k of ["trend","structure","momentum","volume","multiTimeframe","regime"])out.push(clamp(num(scores[k])/25,0,1));
+  // Explicit asset identity prevents ETH/XRP features from being learned as BTC.
+  out.push(...MODEL_SYMBOLS.map(symbol=>record.symbol===symbol?1:0));
   return out;
 }
 
