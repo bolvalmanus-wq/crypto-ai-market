@@ -1590,6 +1590,7 @@ export default {
         startedAt:historicalState.startedAt,totalTicks:historicalState.totalTicks,scanned:historicalState.scanned||0,
         stored:historicalState.stored||0,correct:historicalState.correct||0,wrong:historicalState.wrong||0,
         neutral:historicalState.neutral||0,unverified:historicalState.unverified||0,historyPages:historicalState.historyPages||0,
+        downloadedFrames:historicalState.downloadedFrames||[],totalFrames:historicalState.totalFrames||12,
         symbols:historicalState.symbols||[],timeframes:historicalState.timeframes||[],
         targetLabels:historicalState.targetLabels,labelMethod:historicalState.labelMethod,updatedAt:historicalState.updatedAt||null
       }:{status:"NOT_STARTED",stored:0,targetLabels:4000};
@@ -1928,18 +1929,25 @@ export default {
     // Backfill a small number of historical V2 samples per tick. This is
     // isolated from live decisions and uses public Bybit linear-perpetual klines.
     try{
-      const backfill=await runHistoricalBrainBackfill(env,evaluateV2,Date.now());
-      if(backfill?.stored)console.log("Historical V2 brain backfill",{
-        status:backfill.status,scanned:backfill.scanned,stored:backfill.stored,
-        correct:backfill.correct,wrong:backfill.wrong,unverified:backfill.unverified
-      });
-      if(Number(backfill?.stored)>=400){
-        const checkpoint=Number(await env.ANALYSIS_KV.get("brain:history:trained-count"))||0;
-        if(checkpoint===0||backfill.stored>=checkpoint+100||(backfill.status==="COMPLETE"&&checkpoint<backfill.stored)){
-          await trainV2Brain(env);
-          await env.ANALYSIS_KV.put("brain:history:trained-count",String(backfill.stored),{expirationTtl:60*60*24*30});
-        }
-      }
+      const backfillLeaseKey="brain:history:run-lease";
+      const activeLease=await env.ANALYSIS_KV.get(backfillLeaseKey,"json");
+      if(!activeLease){
+        await env.ANALYSIS_KV.put(backfillLeaseKey,JSON.stringify({startedAt:Date.now(),runId}),{expirationTtl:180});
+        try{
+          const backfill=await runHistoricalBrainBackfill(env,evaluateV2,Date.now());
+          if(backfill?.stored)console.log("Historical V2 brain backfill",{
+            status:backfill.status,scanned:backfill.scanned,stored:backfill.stored,
+            correct:backfill.correct,wrong:backfill.wrong,unverified:backfill.unverified
+          });
+          if(Number(backfill?.stored)>=400){
+            const checkpoint=Number(await env.ANALYSIS_KV.get("brain:history:trained-count"))||0;
+            if(checkpoint===0||backfill.stored>=checkpoint+100||(backfill.status==="COMPLETE"&&checkpoint<backfill.stored)){
+              await trainV2Brain(env);
+              await env.ANALYSIS_KV.put("brain:history:trained-count",String(backfill.stored),{expirationTtl:60*60*24*30});
+            }
+          }
+        }finally{await env.ANALYSIS_KV.delete(backfillLeaseKey);}
+      }else console.log("Historical brain replay skipped; previous Cron invocation still owns the lease",activeLease);
     }catch(error){console.warn("Historical V2 brain backfill paused; live analysis unaffected",String(error));}
     if (shouldPersistHeartbeat) {
       try {
