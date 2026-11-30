@@ -78,9 +78,9 @@ jobs:
           cat /tmp/health_body || true
           echo "Waiting for at least one real Cron tick to write Scheduler Heartbeat:"
           heartbeat_ready=false
-          for attempt in $(seq 1 30); do
+          for attempt in $(seq 1 100); do
             direct_heartbeat_code=$(curl -sS -w "%{http_code}" "https://crypto-ai-market-worker.bolvalmanus.workers.dev/scheduler/heartbeat" -o /tmp/direct_heartbeat || true)
-            if [ "$direct_heartbeat_code" = "200" ] && jq -e '.heartbeat.lastCompletedAt != null and .status == "OK"' /tmp/direct_heartbeat >/dev/null 2>&1; then
+            if [ "$direct_heartbeat_code" = "200" ] && jq -e '.heartbeat.lastCompletedAt != null and .status == "OK" and .ageSeconds <= 420' /tmp/direct_heartbeat >/dev/null 2>&1; then
               heartbeat_ready=true
               echo "Completed Cron heartbeat observed (attempt $attempt)"
               break
@@ -95,7 +95,7 @@ jobs:
           echo "Pages heartbeat HTTP: $pages_heartbeat_code"
           cat /tmp/pages_heartbeat || true
           echo
-          if [ "$heartbeat_ready" != "true" ]; then echo "::error::Cron did not produce a healthy completed heartbeat within 150 seconds"; exit 1; fi
+          if [ "$heartbeat_ready" != "true" ]; then echo "::error::Cron did not produce a healthy completed heartbeat within 500 seconds (five-minute heartbeat cadence plus execution allowance)"; exit 1; fi
           if [ "$pages_heartbeat_code" != "200" ]; then echo "::error::Pages scheduler heartbeat endpoint is not healthy"; exit 1; fi
           jq -e '.status == "OK" and .heartbeat.lastCompletedAt != null' /tmp/pages_heartbeat >/dev/null
           echo "Scheduler heartbeat live Cron test: PASS"
