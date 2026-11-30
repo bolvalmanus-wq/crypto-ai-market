@@ -1470,9 +1470,10 @@ async function trainV2Brain(env){
   const trained=trainBrainModel(records,Date.now());
   const previous=await env.ANALYSIS_KV.get("brain:model:v1","json");
   const previousCompatible=previous?.schema==="v2-brain-features-6";
-  const historicalRecords=eligibleKeys.filter(x=>String(x.name).startsWith("v2history:v5:")||String(x.name).startsWith("v2history:v6:","v2history:v7:")).length;
+  const historicalRecords=eligibleKeys.filter(x=>["v2history:v5:","v2history:v6:","v2history:v7:"].some(prefix=>String(x.name).startsWith(prefix))).length;
   const status={...trained.status,modelSchema:"v2-brain-features-6",historicalRecords,
-    historicalV6Records:eligibleKeys.filter(x=>String(x.name).startsWith("v2history:v6:","v2history:v7:")).length,
+    historicalV6Records:eligibleKeys.filter(x=>String(x.name).startsWith("v2history:v6:")).length,
+    historicalV7Records:eligibleKeys.filter(x=>String(x.name).startsWith("v2history:v7:")).length,
     livePaperRecords:eligibleKeys.filter(x=>String(x.name).startsWith("v2paper:")).length,
     eligibleVerifiedRecords:records.length,
     activeModelAvailable:!!(trained.model||previousCompatible),
