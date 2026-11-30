@@ -105,33 +105,57 @@ function regimeOf(x){
   return "MIXED";
 }
 function sign(x){return x>0?1:x<0?-1:0;}
-function strategyScores(x, regime){
-  if(!x?.valid||!x.last)return {
+function strategyScores(x, regime, ti={}) {
+  const empty={
     trend:{direction:0,score:0,evidence:[]},
     breakout:{direction:0,score:0,evidence:[]},
     range:{direction:0,score:0,evidence:[]},
     reversal:{direction:0,score:0,evidence:[]},
     momentum:{direction:0,score:0,evidence:[]}
   };
+  if(!x?.valid||!x.last)return empty;
   const c=x.last,range=Math.max(1e-12,c.high-c.low),closePos=(2*c.close-c.high-c.low)/range;
+  const candle=ti.candle||{},structure=ti.structure||{},volume=ti.volume||{},volatility=ti.volatility||{};
+  const execution=ti.execution||{},derivatives=ti.derivatives||{},availability=ti.dataAvailability||{};
   const trend=x.bull?1:x.bear?-1:0;
   const pullback=Math.abs(c.close-x.ema20)<=x.atr*1.25;
   const trendScore=trend&&sign(x.rsi-50)===trend&&sign(c.close-x.vwap)===trend&&pullback&&sign(closePos)===trend?trend:0;
   const momentumBull=x.adx>=25&&x.relativeVolume>=0.7&&x.emaSlope>=0.15&&x.supertrend==="UP"&&x.ichimokuBull&&x.rsi>=55&&x.rsi<=78&&c.close>x.vwap;
   const momentumBear=x.adx>=25&&x.relativeVolume>=0.7&&x.emaSlope<=-0.15&&x.supertrend==="DOWN"&&x.ichimokuBear&&x.rsi>=22&&x.rsi<=45&&c.close<x.vwap;
-  const momentum=momentumBull?1:momentumBear?-1:0;
-  const breakout=c.close>x.donchianHigh&&x.relativeVolume>=1.3?1:c.close<x.donchianLow&&x.relativeVolume>=1.3?-1:0;
+  let momentum=momentumBull?1:momentumBear?-1:0;
+  // Real exchange taker flow is a confirmation only when it is actually supplied.
+  if(momentum&&availability.tradeDelta===true&&finite(volume.realDeltaPct)&&sign(volume.realDeltaPct)!==momentum)momentum=0;
+  const brokeUp=c.close>x.donchianHigh,brokeDown=c.close<x.donchianLow;
+  const squeeze=finite(volatility.atrPct)&&x.atrPercentile<=25;
+  const breakout=brokeUp&&x.relativeVolume>=(squeeze?1.5:1.3)?1:
+    brokeDown&&x.relativeVolume>=(squeeze?1.5:1.3)?-1:0;
   const nearLow=c.close<=x.low20+x.atr*.35,nearHigh=c.close>=x.high20-x.atr*.35;
-  const rangeScore=regime==="SIDEWAYS"?(nearLow&&x.rsi<38&&x.cci<-80&&c.close>x.keltnerLower&&closePos>0.25?1:nearHigh&&x.rsi>62&&x.cci>80&&c.close<x.keltnerUpper&&closePos<-.25?-1:0):0;
-  // BOS/CHoCH and liquidity-sweep logic is deliberately disabled until
-  // swing points and post-sweep confirmation are independently validated.
-  const reversal=0;
+  const vwapStretch=finite(execution.vwapDistancePct)&&Math.abs(execution.vwapDistancePct)>=0.35;
+  const bullishReject=closePos>0.25&&(candle.bullishPin===true||candle.bullishEngulfing===true||Number(candle.lowerWickPct)>=0.5);
+  const bearishReject=closePos<-.25&&(candle.bearishPin===true||candle.bearishEngulfing===true||Number(candle.upperWickPct)>=0.5);
+  const rangeScore=regime==="SIDEWAYS"?
+    (nearLow&&x.rsi<42&&x.cci<-60&&c.close>x.keltnerLower&&bullishReject&&(!vwapStretch||execution.vwapDistancePct<0)?1:
+     nearHigh&&x.rsi>58&&x.cci>60&&c.close<x.keltnerUpper&&bearishReject&&(!vwapStretch||execution.vwapDistancePct>0)?-1:0):0;
+  // Reversal is enabled only after a confirmed liquidity sweep plus an independent
+  // CHoCH or candle rejection. A wick alone is never treated as a reversal signal.
+  const bullSweep=structure.liquiditySweepLow===true&&(structure.chochBull===true||bullishReject);
+  const bearSweep=structure.liquiditySweepHigh===true&&(structure.chochBear===true||bearishReject);
+  const deltaBull=availability.tradeDelta===true&&Number(volume.realDeltaPct)>0.05;
+  const deltaBear=availability.tradeDelta===true&&Number(volume.realDeltaPct)<-0.05;
+  const fundingCrowdedLong=availability.funding===true&&availability.longShort===true&&
+    Number(derivatives.fundingRate)>0.0003&&Number(derivatives.longRatio)>0.60;
+  const fundingCrowdedShort=availability.funding===true&&availability.longShort===true&&
+    Number(derivatives.fundingRate)<-0.0003&&Number(derivatives.longRatio)<0.40;
+  const reversal=bullSweep&&(!availability.tradeDelta||deltaBull||volume.obvSlope>0)?1:
+    bearSweep&&(!availability.tradeDelta||deltaBear||volume.obvSlope<0)?-1:0;
+  // Crowded positioning adds evidence, but is not a standalone entry trigger.
+  const reversalScore=reversal?(fundingCrowdedLong&&reversal<0||fundingCrowdedShort&&reversal>0?90:84):0;
   return {
-    trend:{direction:trendScore,score:trendScore?78:0,evidence:["EMA20/50/200 alignment","EMA slope","RSI and VWAP confirmation"]},
-    breakout:{direction:breakout,score:breakout?82:0,evidence:["Close beyond previous 20-candle Donchian level","Relative volume >= 1.3"]},
-    range:{direction:rangeScore,score:rangeScore?76:0,evidence:["Sideways regime","Support/resistance proximity","RSI rejection and candle close position"]},
-    reversal:{direction:reversal,score:0,evidence:["Disabled pending independent swing-point and CHoCH validation"]},
-    momentum:{direction:momentum,score:momentum?80:0,evidence:["ADX >= 25","EMA slope confirms direction","Supertrend and Ichimoku agree","RSI and VWAP confirm continuation","Relative volume >= 0.7"]}
+    trend:{direction:trendScore,score:trendScore?78:0,evidence:["EMA20/50/200 alignment","EMA slope","RSI + VWAP pullback confirmation"]},
+    breakout:{direction:breakout,score:breakout?(squeeze?88:82):0,evidence:[squeeze?"ATR compression then confirmed Donchian expansion":"Close beyond previous 20-candle Donchian level","Relative volume confirmation"]},
+    range:{direction:rangeScore,score:rangeScore?78:0,evidence:["Sideways regime","Support/resistance proximity","VWAP stretch and confirmed candle rejection"]},
+    reversal:{direction:reversal,score:reversalScore,evidence:["Confirmed liquidity sweep","CHoCH or independent candle rejection",availability.tradeDelta?"Real taker-flow confirmation":"No real trade-delta feed; OHLCV proxy only",fundingCrowdedLong||fundingCrowdedShort?"Crowded derivatives positioning":"Funding/positioning not extreme"]},
+    momentum:{direction:momentum,score:momentum?84:0,evidence:["ADX >= 25","EMA slope + Supertrend + Ichimoku","RSI/VWAP continuation",availability.tradeDelta?"Real taker-flow agrees":"Trade delta unavailable; not fabricated"]}
   };
 }
 function featureRow(x,traderIntelligence=null){
@@ -167,7 +191,13 @@ function evaluateV2({symbol,timeframe,data,market,now=Date.now(),accountEquity=n
   const s4=stats(four),s1=stats(one),s30=stats(thirty),se=stats(entry);
   const regimes=[regimeOf(s4),regimeOf(s1),regimeOf(s30)];
   const regime=[...regimes,regimeOf(se)].includes("HIGH_VOLATILITY")?"HIGH_VOLATILITY":regimes[0];
-  const strategies=strategyScores(se,regime);
+  const intelligence={
+    "4h":extractTraderIntelligence(four,data?.derivatives,market),
+    "1h":extractTraderIntelligence(one,data?.derivatives,market),
+    "30m":extractTraderIntelligence(thirty,data?.derivatives,market),
+    entry:extractTraderIntelligence(entry,data?.derivatives,market)
+  };
+  const strategies=strategyScores(se,regime,intelligence.entry);
   const eligible=Object.entries(strategies).filter(([k,v])=>v.direction!==0&&v.score>0);
   eligible.sort((a,b)=>b[1].score-a[1].score);
   const selected=eligible[0]||null;
@@ -186,7 +216,7 @@ function evaluateV2({symbol,timeframe,data,market,now=Date.now(),accountEquity=n
       : (direction>0&&s4.bull&&s1.bull)||(direction<0&&s4.bear&&s1.bear)
   );
   if(direction!==0&&!htfAligned)reasons.push("4H ও 1H trend একই দিকে নিশ্চিত নয়");
-  const s30Entry=strategyScores(s30,regimes[2])[selected?.[0]||"trend"];
+  const s30Entry=strategyScores(s30,regimes[2],intelligence["30m"])[selected?.[0]||"trend"];
   const entryAligned=direction!==0&&(
     selected?.[0]==="range"
       ? regimes[2]==="SIDEWAYS"&&s30Entry?.direction===direction
@@ -264,4 +294,4 @@ function evaluateV2({symbol,timeframe,data,market,now=Date.now(),accountEquity=n
     createdAt:new Date(now).toISOString()
   };
 }
-export { evaluateV2 };
+export { evaluateV2, strategyScores };
