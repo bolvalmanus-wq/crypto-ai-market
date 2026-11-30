@@ -11,7 +11,7 @@ const HISTORY_PAGE_SIZE=1000;
 const TICK_INTERVAL_MS=120000;
 const FRICTION_PCT=0.18;
 
-async function mapWithConcurrency(items,limit,mapper){
+export async function mapWithConcurrency(items,limit,mapper){
   const output=new Array(items.length);
   let next=0;
   const workers=Array.from({length:Math.min(Math.max(1,limit),items.length)},async()=>{
@@ -112,7 +112,8 @@ async function ensureHistory(env){
     (state.status==="INSUFFICIENT_VERIFIED_SAMPLES"||(state.status==="COMPLETE"&&Number(state.stored||0)<TARGET_LABELS));
   if(state?.schema==="bybit-v2-history-v6"&&state.status!=="FETCHING"&&!needsExpansion&&
     (state.status!=="COMPLETE"||Number(state.stored||0)>=TARGET_LABELS||state.status==="HISTORY_EXHAUSTED"))return state;
-  const historyPages=state?.schema==="bybit-v2-history-v6"&&state.status==="FETCHING"
+  const wasFetching=state?.schema==="bybit-v2-history-v6"&&state.status==="FETCHING";
+  const historyPages=wasFetching
     ?Math.min(MAX_HISTORY_PAGES,Number(state.historyPages||HISTORY_PAGES))
     :needsExpansion?Math.min(MAX_HISTORY_PAGES,Number(state.historyPages||HISTORY_PAGES)+2):HISTORY_PAGES;
   if(needsExpansion&&historyPages<=Number(state.historyPages||HISTORY_PAGES)){
@@ -120,32 +121,51 @@ async function ensureHistory(env){
     await env.ANALYSIS_KV.put(stateKey,JSON.stringify(state),{expirationTtl:60*60*24*180});
     return state;
   }
-  const now=Date.now(),datasets={};
-  const fetchingState={schema:"bybit-v2-history-v6",status:"FETCHING",source:"Bybit public USDT linear perpetual klines",
-    symbols:SYMBOLS,timeframes:Object.keys(INTERVALS),historyPages,targetLabels:TARGET_LABELS,startedAt:new Date(now).toISOString()};
-  await env.ANALYSIS_KV.put(stateKey,JSON.stringify(fetchingState),{expirationTtl:60*60*24*180});
-  // Use a small request pool to avoid Bybit rate limits. Persist each completed
-  // asset/timeframe immediately so a partial failure does not discard good pages.
-  const jobs=SYMBOLS.flatMap(symbol=>Object.keys(INTERVALS).map(timeframe=>({symbol,timeframe})));
-  const loaded=await mapWithConcurrency(jobs,3,async({symbol,timeframe})=>{
-    const key="brain:history:data:v3:"+symbol+":"+timeframe;
+  const now=Date.now();
+  if(!wasFetching){
+    state={schema:"bybit-v2-history-v6",status:"FETCHING",source:"Bybit public USDT linear perpetual klines",
+      symbols:SYMBOLS,timeframes:Object.keys(INTERVALS),historyPages,targetLabels:TARGET_LABELS,
+      startedAt:new Date(now).toISOString(),downloadedFrames:[],totalFrames:SYMBOLS.length*Object.keys(INTERVALS).length};
+    await env.ANALYSIS_KV.put(stateKey,JSON.stringify(state),{expirationTtl:60*60*24*180});
+  }
+  // Download only two asset/timeframe datasets per Cron invocation. Each is
+  // cached independently, so a failed request resumes without restarting the
+  // other ten downloads or holding a long HTTP status request open.
+  const jobs=SYMBOLS.flatMap(symbol=>Object.keys(INTERVALS).map(timeframe=>({symbol,timeframe,
+    key:"brain:history:data:v3:"+symbol+":"+timeframe})));
+  const cachedRows=await Promise.all(jobs.map(async job=>{
+    const cached=await env.ANALYSIS_KV.get(job.key,"json");
+    const valid=cached?.schema==="bybit-linear-klines-v1"&&Number(cached.historyPages)>=historyPages&&
+      Array.isArray(cached.bars)&&cached.bars.length>=230;
+    return {job,cached:valid?cached:null};
+  }));
+  const pending=cachedRows.filter(x=>!x.cached).map(x=>x.job);
+  const batch=pending.slice(0,2);
+  const loaded=await mapWithConcurrency(batch,2,async job=>{
     try{
-      const cached=await env.ANALYSIS_KV.get(key,"json");
-      if(cached?.schema==="bybit-linear-klines-v1"&&Number(cached.historyPages)>=historyPages&&
-        Array.isArray(cached.bars)&&cached.bars.length>=230){
-        return {symbol,timeframe,bars:cached.bars,reused:true};
-      }
-      const bars=await fetchBars(symbol,timeframe,now,historyPages);
-      await env.ANALYSIS_KV.put(key,JSON.stringify({schema:"bybit-linear-klines-v1",symbol,timeframe,
-        fetchedAt:new Date(now).toISOString(),historyPages,bars}),{expirationTtl:60*60*24*90});
-      return {symbol,timeframe,bars,reused:false};
-    }catch(error){return {symbol,timeframe,error:String(error?.message||error)};}
+      const bars=await fetchBars(job.symbol,job.timeframe,now,historyPages);
+      const dataset={schema:"bybit-linear-klines-v1",symbol:job.symbol,timeframe:job.timeframe,
+        fetchedAt:new Date(now).toISOString(),historyPages,bars};
+      await env.ANALYSIS_KV.put(job.key,JSON.stringify(dataset),{expirationTtl:60*60*24*90});
+      return {job,cached:dataset};
+    }catch(error){return {job,error:String(error?.message||error)};}
   });
   const failures=loaded.filter(x=>x.error);
-  if(failures.length)throw new Error("Bybit historical download incomplete: "+failures.map(x=>x.symbol+"/"+x.timeframe+": "+x.error).join("; ").slice(0,1800));
-  for(const item of loaded){
-    if(!datasets[item.symbol])datasets[item.symbol]={};
-    datasets[item.symbol][item.timeframe]=item.bars;
+  if(failures.length)throw new Error("Bybit historical download incomplete: "+
+    failures.map(x=>x.job.symbol+"/"+x.job.timeframe+": "+x.error).join("; ").slice(0,1800));
+  const datasetsByKey=new Map(cachedRows.filter(x=>x.cached).map(x=>[x.job.key,x.cached]));
+  for(const item of loaded)if(item.cached)datasetsByKey.set(item.job.key,item.cached);
+  const missing=jobs.filter(job=>!datasetsByKey.has(job.key));
+  if(missing.length){
+    state={...state,status:"FETCHING",historyPages,downloadedFrames:jobs.filter(job=>datasetsByKey.has(job.key)).map(job=>job.symbol+"/"+job.timeframe),
+      totalFrames:jobs.length,updatedAt:new Date(now).toISOString()};
+    await env.ANALYSIS_KV.put(stateKey,JSON.stringify(state),{expirationTtl:60*60*24*180});
+    return state;
+  }
+  const datasets={};
+  for(const job of jobs){
+    if(!datasets[job.symbol])datasets[job.symbol]={};
+    datasets[job.symbol][job.timeframe]=datasetsByKey.get(job.key).bars;
   }
   const streams=[];
   for(const symbol of SYMBOLS){
@@ -161,10 +181,10 @@ async function ensureHistory(env){
   const existing=await countExistingHistory(env);
   state={schema:"bybit-v2-history-v6",status:existing.stored>=TARGET_LABELS?"COMPLETE":"COLLECTING",
     source:"Bybit public USDT linear perpetual klines",symbols:SYMBOLS,timeframes:Object.keys(INTERVALS),
-    fetchedAt:new Date(now).toISOString(),startedAt:new Date(now).toISOString(),totalTicks:maxSteps*streams.length,
-    labelMethod:"V2 strategy snapshot at confirmed candle close; next candle high/low/close; 1.5 ATR stop, 2R target, 0.18% round-trip friction",
+    fetchedAt:new Date(now).toISOString(),startedAt:new Date(now).toISOString(),updatedAt:new Date(now).toISOString(),
+    totalTicks:maxSteps*streams.length,labelMethod:"V2 strategy snapshot at confirmed candle close; next candle high/low/close; 1.5 ATR stop, 2R target, 0.18% round-trip friction",
     targetLabels:TARGET_LABELS,historyPages,stored:existing.stored,correct:existing.correct,wrong:existing.wrong,
-    neutral:0,unverified:0,scanned:0,streams};
+    neutral:0,unverified:0,scanned:0,streams,downloadedFrames:jobs.map(job=>job.symbol+"/"+job.timeframe),totalFrames:jobs.length};
   await env.ANALYSIS_KV.put(stateKey,JSON.stringify(state),{expirationTtl:60*60*24*180});
   return state;
 }
@@ -201,6 +221,7 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
     throw error;
   }
   if(state.status==="COMPLETE"||state.status==="HISTORY_EXHAUSTED"||Number(state.stored)>=TARGET_LABELS)return {...state,status:Number(state.stored)>=TARGET_LABELS?"COMPLETE":state.status};
+  if(state.status==="FETCHING")return state;
   const startedAt=Date.parse(state.startedAt||"");
   if(!Number.isFinite(startedAt)||now<startedAt)return state;
   // Load each cached historical frame once per invocation and reuse it.
