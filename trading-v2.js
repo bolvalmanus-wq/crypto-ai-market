@@ -148,7 +148,8 @@ function strategyScores(x, regime, ti={}) {
   if(!x?.valid||!x.last)return empty;
   const c=x.last,range=Math.max(1e-12,c.high-c.low),closePos=(2*c.close-c.high-c.low)/range;
   const candle=ti.candle||{},structure=ti.structure||{},volume=ti.volume||{},volatility=ti.volatility||{};
-  const candlePressure=assessCandlePressure(x,ti);\n  const pressureDirection=candlePressure.bias==="BUYER_PRESSURE"?1:candlePressure.bias==="SELLER_PRESSURE"?-1:0;
+  const candlePressure=assessCandlePressure(x,ti);
+  const pressureDirection=candlePressure.bias==="BUYER_PRESSURE"?1:candlePressure.bias==="SELLER_PRESSURE"?-1:0;
   const execution=ti.execution||{},derivatives=ti.derivatives||{},availability=ti.dataAvailability||{};
   const trend=x.bull?1:x.bear?-1:0;
   const pullback=Math.abs(c.close-x.ema20)<=x.atr*1.25;
