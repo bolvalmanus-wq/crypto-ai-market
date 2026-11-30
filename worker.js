@@ -933,18 +933,40 @@ function finalDecision(market, council) {
 
 async function getDecisionFeedback(env, symbol, tf) {
   if (!env.ANALYSIS_KV) return null;
+  const cacheKey = `decision:feedback-cache:${symbol}:${tf}`;
+  try {
+    const cached = await env.ANALYSIS_KV.get(cacheKey, "json");
+    if (cached && Date.now() - Number(cached.cachedAt || 0) < 10 * 60 * 1000) return cached.value;
+  } catch (error) {
+    console.warn("Decision feedback cache read failed", String(error));
+  }
   const cutoff = Date.now() - 10 * 86400000;
-  const listed = await env.ANALYSIS_KV.list({ prefix: "decision:", limit: 1000 });
+  let listed;
+  try {
+    listed = await env.ANALYSIS_KV.list({ prefix: "decision:", limit: 1000 });
+  } catch (error) {
+    console.warn("Decision feedback lookup skipped; preserving market analysis", String(error));
+    return null;
+  }
   const rows = [];
-  for (const item of listed.keys) {
-    const r = await env.ANALYSIS_KV.get(item.name, "json");
-    if (r && r.symbol === symbol && r.timeframe === tf &&
-        Date.parse(r.decidedAt) >= cutoff &&
-        (r.outcome === "CORRECT" || r.outcome === "WRONG")) rows.push(r);
+  for (const item of listed.keys || []) {
+    const meta = item.metadata || {};
+    const at = Date.parse(meta.decidedAt || "");
+    if (meta.symbol && meta.symbol !== symbol) continue;
+    if (meta.timeframe && meta.timeframe !== tf) continue;
+    if (Number.isFinite(at) && at < cutoff) continue;
+    try {
+      const r = await env.ANALYSIS_KV.get(item.name, "json");
+      if (r && r.symbol === symbol && r.timeframe === tf &&
+          Date.parse(r.decidedAt) >= cutoff &&
+          (r.outcome === "CORRECT" || r.outcome === "WRONG")) rows.push(r);
+    } catch (error) {
+      console.warn("Decision feedback record read skipped", String(error));
+    }
   }
   rows.sort((a,b) => Date.parse(b.decidedAt) - Date.parse(a.decidedAt));
   const correct = rows.filter(r => r.outcome === "CORRECT").length;
-  return {
+  const value = {
     sampleSize: rows.length,
     correct,
     wrong: rows.length - correct,
@@ -954,6 +976,12 @@ async function getDecisionFeedback(env, symbol, tf) {
       pnlPct: Number.isFinite(r.pnlPct) ? Number(r.pnlPct.toFixed(3)) : null
     }))
   };
+  try {
+    await env.ANALYSIS_KV.put(cacheKey, JSON.stringify({cachedAt:Date.now(),value}), {expirationTtl:600});
+  } catch (error) {
+    console.warn("Decision feedback cache write failed", String(error));
+  }
+  return value;
 }
 
 async function runScheduledOne(env, symbol, tf, marketData) {
@@ -1497,12 +1525,19 @@ export default {
     }
     if(request.method==="GET"&&url.pathname==="/brain/status"){
       if(!env.ANALYSIS_KV)return Response.json({error:"ANALYSIS_KV binding is missing"},{status:503});
+      const forceRescan=url.searchParams.get("rescan")==="1";
+      if(!forceRescan){
+        try{
+          const cachedStatus=await env.ANALYSIS_KV.get("brain:http-status:cache:v1","json");
+          if(cachedStatus?.payload&&Date.now()-Number(cachedStatus.cachedAt||0)<10*60*1000)
+            return Response.json(cachedStatus.payload,{headers:{"Cache-Control":"no-store","X-Brain-Status-Cache":"HIT"}});
+        }catch(error){console.warn("Brain status cache read failed",String(error));}
+      }
       let scanDiagnostics={attempted:false,results:[],errors:[]};
       // If the scheduled 30-minute scan has not populated the ledger yet,
       // actively run one V2 scan for each supported symbol from this endpoint.
       // A short KV lease prevents repeated browser refreshes from fan-out scanning.
       const lastScan=await env.ANALYSIS_KV.get("brain:last-diagnostic-scan","json");
-      const forceRescan=url.searchParams.get("rescan")==="1";
       const shouldBootstrap=forceRescan||!lastScan||Date.now()-Number(lastScan.startedAt||0)>20*60*1000;
       if(shouldBootstrap){
         const lease={startedAt:Date.now(),source:"brain-status-bootstrap"};
@@ -1599,7 +1634,10 @@ export default {
       const latestDiagnostic=await env.ANALYSIS_KV.get("brain:last-diagnostic-scan","json");
       if(!scanDiagnostics.attempted&&latestDiagnostic?.results)scanDiagnostics={attempted:false,results:latestDiagnostic.results,errors:latestDiagnostic.results.filter(x=>!x.ok),lastAttemptAt:latestDiagnostic.startedAt};
       const liveBrainValidated=isValidatedLiveBrain(model);
-      return Response.json({status,modelAvailable:!!model,modelTrainedAt:model?.trainedAt||null,modelSamples:model?.samples||0,mode:liveBrainValidated?"VALIDATED_LIVE_VETO":"SHADOW_ONLY",liveDecisionImpact:liveBrainValidated,historicalBackfill,historicalBootstrap,historicalError:historicalError||null,liveBrainIntegration:{mode:"VALIDATION_GATED_VETO_ONLY",liveDecisionImpact:liveBrainValidated,modelValidated:liveBrainValidated,requiredTrainingSamples:4000,canCreateSignal:false,canPlaceOrders:false},scanDiagnostics,ledger,directionalAudit},{headers:{"Cache-Control":"no-store"}});
+      const payload={status,modelAvailable:!!model,modelTrainedAt:model?.trainedAt||null,modelSamples:model?.samples||0,mode:liveBrainValidated?"VALIDATED_LIVE_VETO":"SHADOW_ONLY",liveDecisionImpact:liveBrainValidated,historicalBackfill,historicalBootstrap,historicalError:historicalError||null,liveBrainIntegration:{mode:"VALIDATION_GATED_VETO_ONLY",liveDecisionImpact:liveBrainValidated,modelValidated:liveBrainValidated,requiredTrainingSamples:4000,canCreateSignal:false,canPlaceOrders:false},scanDiagnostics,ledger,directionalAudit};
+      try{await env.ANALYSIS_KV.put("brain:http-status:cache:v1",JSON.stringify({cachedAt:Date.now(),payload}),{expirationTtl:900});}
+      catch(error){console.warn("Brain status cache write failed",String(error));}
+      return Response.json(payload,{headers:{"Cache-Control":"no-store","X-Brain-Status-Cache":"MISS"}});
     }
     if (request.method === "GET" && url.pathname === "/scheduler/heartbeat") {
       if (!env.ANALYSIS_KV) return Response.json({ ok:false, status:"UNAVAILABLE", error:"ANALYSIS_KV binding is missing" }, { status:503, headers:{"Cache-Control":"no-store"} });
@@ -1702,7 +1740,7 @@ export default {
         // Reuse a short-lived KV cache so the dashboard does not consume KV list quota
         // on every one-minute browser refresh.
         const cached=await env.ANALYSIS_KV.get("observations:cache:v1","json");
-        if(cached&&cached.days===days&&Number.isFinite(Date.parse(cached.generatedAt))&&Date.now()-Date.parse(cached.generatedAt)<300000) {
+        if(cached&&cached.days===days&&Number.isFinite(Date.parse(cached.generatedAt))&&Date.now()-Date.parse(cached.generatedAt)<900000) {
           return Response.json(cached,{headers:{"Cache-Control":"no-store","X-Observations-Cache":"HIT"}});
         }
         const now=Date.now(), mskNow=new Date(now+3*3600000);
@@ -1772,7 +1810,7 @@ export default {
           summary:summary(records),summary24h:summary(last24h),daily,
           records24h:last24h.map(project),records:records.map(project)
         };
-        try{await env.ANALYSIS_KV.put("observations:cache:v1",JSON.stringify(payload),{expirationTtl:360});}
+        try{await env.ANALYSIS_KV.put("observations:cache:v1",JSON.stringify(payload),{expirationTtl:960});}
         catch(cacheError){console.error("Observations cache write failed",String(cacheError));}
         return Response.json(payload,{headers:{"Cache-Control":"no-store","X-Observations-Cache":"MISS"}});
       } catch(error) {
