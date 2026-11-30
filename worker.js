@@ -1795,6 +1795,33 @@ export default {
         const mskMidnightUtc=Date.UTC(mskNow.getUTCFullYear(),mskNow.getUTCMonth(),mskNow.getUTCDate())-3*3600000;
         const since=mskMidnightUtc-(days-1)*86400000;
         const records=[];
+        const archiveIds=new Set();
+        // Date-partitioned lookup bounds KV work to the requested 30 calendar days.
+        for(let offset=0;offset<days;offset++){
+          const dayStart=mskMidnightUtc-offset*86400000;
+          const dayKey=new Date(dayStart+3*3600000).toISOString().slice(0,10);
+          let archiveCursor;
+          do{
+            const archivePage=await env.ANALYSIS_KV.list({prefix:"observation:"+dayKey+":",limit:1000,...(archiveCursor?{cursor:archiveCursor}:{})});
+            const archiveKeys=archivePage.keys||[];
+            for(let pos=0;pos<archiveKeys.length;pos+=40){
+              const batch=await Promise.all(archiveKeys.slice(pos,pos+40).map(async item=>{
+                try{
+                  const archived=await env.ANALYSIS_KV.get(item.name,"json");
+                  if(!archived)return null;
+                  // Prefer the matured legacy outcome when this is an actionable signal.
+                  if(["LONG","SHORT"].includes(archived.decision)){
+                    const mature=await env.ANALYSIS_KV.get("decision:"+archived.id,"json");
+                    if(mature)return {...archived,...mature};
+                  }
+                  return archived;
+                }catch(_){return null;}
+              }));
+              for(const record of batch)if(record&&record.id){records.push(record);archiveIds.add(record.id);}
+            }
+            archiveCursor=archivePage.list_complete?undefined:archivePage.cursor;
+          }while(archiveCursor);
+        }
         let cursor;
         do {
           const page=await env.ANALYSIS_KV.list({prefix:"decision:",limit:1000,...(cursor?{cursor}:{})});
