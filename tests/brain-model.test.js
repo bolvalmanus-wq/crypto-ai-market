@@ -24,6 +24,10 @@ test("brain trains only after chronological validation beats baseline",()=>{
  assert.ok(result.status.validation.balancedAccuracy>=.55);
  assert.ok(result.status.validation.byDirection.LONG.samples>=12);
  assert.ok(result.status.validation.byDirection.SHORT.samples>=12);
+ assert.ok(result.status.validation.brier<result.status.validation.baselineBrier);
+ assert.equal(result.status.validation.calibrationBins.length,5);
+ assert.ok(result.status.validation.bySymbol.BTC.samples>0);
+ assert.ok(result.status.validation.byTimeframe["30m"].samples>0);
  const prediction=predictBrainModel(result.model,sample(300,1));
  assert.ok(prediction.scorePct>50);
  assert.equal(prediction.meaning.includes("not a calibrated win probability"),true);
