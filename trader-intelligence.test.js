@@ -30,8 +30,8 @@ test("extracts candle, structure, liquidity, imbalance and volatility intelligen
 test("uses exchange orderbook and taker buy/sell data only when supplied",()=>{
   const result=extractTraderIntelligence(makeBars(),{
     orderbook:{bids:[[100,8],[99.9,5]],asks:[[100.1,4],[100.2,3]]},
-    takerBuySell:{buyVolume:140,sellVolume:60},
-    fundingRate:0.0001,
+    tradeFlow:{buyVolume:140,sellVolume:60,sampleCount:100,source:"BYBIT_RECENT_EXECUTED_TRADES"},
+    fundingHistory:[{rate:0.0001}],
     openInterest30m:[{value:1000},{value:1050}],
     longShort30m:[{long:.57}]
   });
