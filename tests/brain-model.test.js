@@ -70,3 +70,13 @@ test("brain can use up to 4000 recent verified samples",()=>{
  assert.equal(result.status.maximumTrainingSamples,4000);
  assert.equal(result.model?.samples,4000);
 });
+
+test("brain distinguishes all supported historical assets with one-hot identity",()=>{
+ const eth=sample(700,1);eth.symbol="ETH";
+ const xrp=sample(701,0);xrp.symbol="XRP";
+ const ethFeatures=brainFeatures(eth),xrpFeatures=brainFeatures(xrp);
+ assert.ok(ethFeatures&&xrpFeatures);
+ assert.deepEqual(ethFeatures.slice(-4),[0,1,0,0]);
+ assert.deepEqual(xrpFeatures.slice(-4),[0,0,0,1]);
+ assert.equal(brainFeatures({...sample(702,1),symbol:"UNKNOWN"}),null);
+});
