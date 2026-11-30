@@ -76,7 +76,7 @@ jobs:
           curl -sS -D /tmp/health_headers "https://crypto-ai-market.pages.dev/api/worker-health" -o /tmp/health_body || true
           head -n 1 /tmp/health_headers || true
           cat /tmp/health_body || true
-          echo "Waiting for at least one real Cron tick to write Scheduler Heartbeat:"
+          echo "Verifying deployed five-minute Cron heartbeat freshness and Pages proxy:"
           heartbeat_ready=false
           for attempt in $(seq 1 100); do
             direct_heartbeat_code=$(curl -sS -w "%{http_code}" "https://crypto-ai-market-worker.bolvalmanus.workers.dev/scheduler/heartbeat" -o /tmp/direct_heartbeat || true)
