@@ -38,9 +38,11 @@ test("V2 blocks a long setup when the 4H trend conflicts",()=>{
  const now=Date.now(),data=makeData(now,-1),market=makeMarket(data),result=evaluateV2({symbol:"BTC",timeframe:"30m",data,market,now});
  assert.equal(result.decision,"NO TRADE");assert.ok(result.contradictingEvidence.some(x=>x.includes("4H ও 1H")));
 });
-test("V2 explicitly keeps the unvalidated reversal strategy disabled",()=>{
+test("V2 only enables reversal when confirmed liquidity-sweep evidence exists",()=>{
  const now=Date.now(),data=makeData(now),market=makeMarket(data),result=evaluateV2({symbol:"BTC",timeframe:"30m",data,market,now});
- assert.equal(result.strategies.reversal.direction,0);assert.equal(result.strategies.reversal.score,0);assert.ok(result.strategies.reversal.evidence.some(x=>x.includes("Disabled")));
+ assert.equal(result.strategies.reversal.direction,0);
+ assert.equal(result.strategies.reversal.score,0);
+ assert.ok(result.strategies.reversal.evidence.some(x=>x.includes("Confirmed liquidity sweep")));
 });
 test("V2 discards history before a candle gap instead of calculating across missing intervals",()=>{
  const now=Date.now(),data=makeData(now),bars=data.candles["30m"];
