@@ -6,6 +6,7 @@ import { requestGeminiShadowReview } from "./gemini-shadow-review.js";
 import { forecastWithGoogleTimesFM } from "./timesfm-bigquery.js";
 import { shouldPersistSchedulerHeartbeat, SCHEDULER_HEARTBEAT_STALE_AFTER_SECONDS } from "./scheduler-heartbeat.js";
 import { runHistoricalBrainBackfill } from "./historical-brain-backfill.js";
+import { evaluateLiveBrainGate, isValidatedLiveBrain } from "./live-brain-gate.js";
 import { shouldCheckSchedulerCatchup } from "./scheduler-catchup.js";
 import { onRequestGet as fetchMarketResponse } from "./functions/api/market.js";
 const PAGE_URL = "https://crypto-ai-market.pages.dev";
@@ -1084,6 +1085,17 @@ async function runOne(env, symbol, tf, options = {}) {
   try{brainModel=await env.ANALYSIS_KV.get("brain:model:v1","json");}
   catch(error){console.warn("Shadow brain model unavailable",String(error));}
   const v2Testing = evaluateV2({ symbol, timeframe: tf, data: v2Data, market, now: Date.now(), accountEquity: null, config: { riskPct: 0.5, maxSpreadPct: 0.10, atrStopMultiple: 1.5 }, brainModel });
+  const liveBrainGate=evaluateLiveBrainGate({
+    decision:analysis.decision,model:brainModel,
+    brainCandidateDirection:v2Testing.featureSnapshot?.candidateDirection||"NO TRADE",
+    prediction:v2Testing.brainPrediction
+  });
+  if(liveBrainGate.applied&&liveBrainGate.decision!==analysis.decision){
+    analysis.decision=liveBrainGate.decision;
+    analysis.direction="SIDEWAYS";
+    analysis.reason=liveBrainGate.reason;
+  }
+  analysis.brainReview={...liveBrainGate,mode:"VALIDATION_GATED_VETO_ONLY",canCreateSignal:false,canPlaceOrders:false};
   let timesfmForecast=null;
   try {
     if(["LONG","SHORT"].includes(v2Testing.featureSnapshot?.candidateDirection)) {
@@ -1598,9 +1610,10 @@ export default {
         symbols:historicalState.symbols||[],timeframes:historicalState.timeframes||[],
         targetLabels:historicalState.targetLabels,labelMethod:historicalState.labelMethod,updatedAt:historicalState.updatedAt||null
       }:{status:"NOT_STARTED",stored:0,targetLabels:4000};
+      const historicalError=await env.ANALYSIS_KV.get("brain:history:last-error","json");
       const latestDiagnostic=await env.ANALYSIS_KV.get("brain:last-diagnostic-scan","json");
       if(!scanDiagnostics.attempted&&latestDiagnostic?.results)scanDiagnostics={attempted:false,results:latestDiagnostic.results,errors:latestDiagnostic.results.filter(x=>!x.ok),lastAttemptAt:latestDiagnostic.startedAt};
-      return Response.json({status,modelAvailable:!!model,modelTrainedAt:model?.trainedAt||null,modelSamples:model?.samples||0,mode:"SHADOW_ONLY",liveDecisionImpact:false,historicalBackfill,historicalBootstrap,scanDiagnostics,ledger,directionalAudit},{headers:{"Cache-Control":"no-store"}});
+      return Response.json({status,modelAvailable:!!model,modelTrainedAt:model?.trainedAt||null,modelSamples:model?.samples||0,mode:"SHADOW_ONLY",liveDecisionImpact:false,historicalBackfill,historicalBootstrap,historicalError:historicalError||null,liveBrainIntegration:{mode:"VALIDATION_GATED_VETO_ONLY",liveDecisionImpact:isValidatedLiveBrain(model),modelValidated:isValidatedLiveBrain(model),canCreateSignal:false,canPlaceOrders:false},scanDiagnostics,ledger,directionalAudit},{headers:{"Cache-Control":"no-store"}});
     }
     if (request.method === "GET" && url.pathname === "/scheduler/heartbeat") {
       if (!env.ANALYSIS_KV) return Response.json({ ok:false, status:"UNAVAILABLE", error:"ANALYSIS_KV binding is missing" }, { status:503, headers:{"Cache-Control":"no-store"} });
