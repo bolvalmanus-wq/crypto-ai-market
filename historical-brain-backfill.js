@@ -1,12 +1,12 @@
 // Public historical replay for the V2 shadow brain.
 // Uses the same venue/product family as the live feed: Bybit USDT linear perpetuals.
-// Historical rows are isolated under v2history: and never enter the live decision path. This v5 replay regenerates historical snapshots with trader-intelligence-v1 features.
+// Historical rows are isolated under v2history: and never enter the live decision path. This v6 replay regenerates historical snapshots with trader-intelligence-v1 features.
 const BASE="https://api.bybit.com";
 const INTERVALS={"30m":{api:"30",ms:1800000},"1h":{api:"60",ms:3600000},"4h":{api:"240",ms:14400000}};
-const SYMBOLS=["BTC","SOL"];
+const SYMBOLS=["BTC","ETH","SOL","XRP"];
 export const TARGET_LABELS=4000;
-const HISTORY_PAGES=6;
-const MAX_HISTORY_PAGES=16;
+const HISTORY_PAGES=3;
+const MAX_HISTORY_PAGES=12;
 const HISTORY_PAGE_SIZE=1000;
 const TICK_INTERVAL_MS=120000;
 const FRICTION_PCT=0.18;
@@ -214,6 +214,6 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
   if(state.stored>=TARGET_LABELS)state.status="COMPLETE";
   else if(cursor>=state.totalTicks)state.status=state.historyPages>=MAX_HISTORY_PAGES?"HISTORY_EXHAUSTED":"INSUFFICIENT_VERIFIED_SAMPLES";
   else state.status="COLLECTING";
-  await env.ANALYSIS_KV.put("brain:history:state:v2",JSON.stringify(state),{expirationTtl:60*60*24*30});
+  await env.ANALYSIS_KV.put("brain:history:state:v3",JSON.stringify(state),{expirationTtl:60*60*24*30});
   return state;
 }
