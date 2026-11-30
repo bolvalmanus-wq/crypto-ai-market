@@ -1168,11 +1168,18 @@ async function runOne(env, symbol, tf, options = {}) {
   try{
     await env.ANALYSIS_KV.put("v2scan:"+v2ScanId,JSON.stringify({
       id:v2ScanId,symbol,timeframe:tf,candidateDirection:candidateDecision,
+      decision:result.analysis?.decision||"UNKNOWN",
+      direction:result.analysis?.direction||"UNKNOWN",
+      confidenceScore:Number(result.analysis?.confidenceScore)||0,
+      reason:String(result.analysis?.reason||"").slice(0,500),
+      risk:String(result.analysis?.risk||"").slice(0,350),
+      entryPrice:Number.isFinite(Number(market.ticker.last))?Number(market.ticker.last):null,
       selectedStrategy:v2Testing.selectedStrategy,
       featureSnapshot:v2Testing.featureSnapshot,
       scannedAt:result.generatedAt,candleCloseTime:result.candleCloseTime
     }),{expirationTtl:60*60*24*30,metadata:{
       id:v2ScanId,symbol,timeframe:tf,candidateDirection:candidateDecision,
+      decision:result.analysis?.decision||"UNKNOWN",
       selectedStrategy:v2Testing.selectedStrategy,scannedAt:result.generatedAt
     }});
   }catch(error){
@@ -1670,7 +1677,7 @@ export default {
         const days=Math.max(1,Math.min(5,Number(url.searchParams.get("days"))||5));
         // Reuse a short-lived KV cache so the dashboard does not consume KV list quota
         // on every one-minute browser refresh.
-        const cached=await env.ANALYSIS_KV.get("observations:cache:v1","json");
+        const cached=await env.ANALYSIS_KV.get("observations:cache:v2","json");
         if(cached&&cached.days===days&&Number.isFinite(Date.parse(cached.generatedAt))&&Date.now()-Date.parse(cached.generatedAt)<300000) {
           return Response.json(cached,{headers:{"Cache-Control":"no-store","X-Observations-Cache":"HIT"}});
         }
@@ -1704,8 +1711,23 @@ export default {
           cursor=page.list_complete?undefined:page.cursor;
         } while(cursor);
         records.sort((a,b)=>Date.parse(b.decidedAt)-Date.parse(a.decidedAt));
-        const since24h=now-86400000;
-        const last24h=records.filter(r=>Date.parse(r.decidedAt)>=since24h);
+        // Daily sheets are calendar days from 00:00 to 24:00 Europe/Moscow.
+        const scanSince=mskMidnightUtc-(days-1)*86400000;
+        const scans=[];let scanCursor;
+        do{
+          const page=await env.ANALYSIS_KV.list({prefix:"v2scan:",limit:1000,...(scanCursor?{cursor:scanCursor}:{})});
+          const candidates=(page.keys||[]).filter(item=>{const at=Date.parse(item.metadata?.scannedAt||"");return Number.isFinite(at)&&at>=scanSince&&at<=now;});
+          for(let offset=0;offset<candidates.length;offset+=40){
+            const values=await Promise.all(candidates.slice(offset,offset+40).map(async item=>{
+              try{return await env.ANALYSIS_KV.get(item.name,"json");}
+              catch(error){console.error("Daily analysis record read failed",{key:item.name,error:String(error)});return null;}
+            }));
+            for(const row of values){const at=Date.parse(row?.scannedAt||"");if(row&&Number.isFinite(at)&&at>=scanSince&&at<=now)scans.push(row);}
+          }
+          scanCursor=page.list_complete?undefined:page.cursor;
+        }while(scanCursor);
+        scans.sort((a,b)=>Date.parse(b.scannedAt)-Date.parse(a.scannedAt));
+        const todayRecords=records.filter(r=>Date.parse(r.decidedAt)>=mskMidnightUtc);
         const summary=list=>{
           const done=list.filter(r=>["CORRECT","WRONG"].includes(r.outcome));
           return {
@@ -1725,9 +1747,12 @@ export default {
           const dayStart=mskMidnightUtc-(days-1-i)*86400000;
           const key=new Date(dayStart+3*3600000).toISOString().slice(0,10);
           const list=records.filter(r=>new Date(Date.parse(r.decidedAt)+3*3600000).toISOString().slice(0,10)===key);
+          const dayScans=scans.filter(r=>new Date(Date.parse(r.scannedAt)+3*3600000).toISOString().slice(0,10)===key);
           const done=list.filter(r=>["CORRECT","WRONG"].includes(r.outcome));
           return {
             date:key,total:list.length,long:list.filter(r=>r.decision==="LONG").length,short:list.filter(r=>r.decision==="SHORT").length,
+            analysisCount:dayScans.length,
+            analyses:dayScans.map(r=>({id:r.id,symbol:r.symbol,timeframe:r.timeframe,decision:r.decision||"UNKNOWN",candidateDirection:r.candidateDirection||"NO TRADE",selectedStrategy:r.selectedStrategy||"—",scannedAt:r.scannedAt,entryPrice:r.entryPrice??null,confidenceScore:r.confidenceScore??null,reason:r.reason||"",risk:r.risk||""})),
             correct:done.filter(r=>r.outcome==="CORRECT").length,wrong:done.filter(r=>r.outcome==="WRONG").length,
             neutral:list.filter(r=>r.outcome==="NEUTRAL").length,unverified:list.filter(r=>r.outcome==="UNVERIFIED").length,
             pending:list.filter(r=>!["CORRECT","WRONG","NEUTRAL","UNVERIFIED"].includes(r.outcome)||r.outcome==="PENDING").length,
@@ -1738,10 +1763,10 @@ export default {
         const project=r=>({id:r.id,symbol:r.symbol,timeframe:r.timeframe,decision:r.decision,decidedAt:r.decidedAt,entryPrice:r.entryPrice,exitPrice:r.exitPrice??null,outcome:r.outcome,pnlPct:r.pnlPct??null,confidenceScore:r.confidenceScore,durationMinutes:r.durationMinutes});
         const payload={
           days,generatedAt:new Date().toISOString(),timezone:"Europe/Moscow",
-          summary:summary(records),summary24h:summary(last24h),daily,
-          records24h:last24h.map(project),records:records.map(project)
+          summary:summary(records),summary24h:summary(todayRecords),daily,
+          records24h:todayRecords.map(project),records:records.map(project)
         };
-        try{await env.ANALYSIS_KV.put("observations:cache:v1",JSON.stringify(payload),{expirationTtl:360});}
+        try{await env.ANALYSIS_KV.put("observations:cache:v2",JSON.stringify(payload),{expirationTtl:360});}
         catch(cacheError){console.error("Observations cache write failed",String(cacheError));}
         return Response.json(payload,{headers:{"Cache-Control":"no-store","X-Observations-Cache":"MISS"}});
       } catch(error) {
