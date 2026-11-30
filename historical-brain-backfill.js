@@ -66,13 +66,26 @@ async function fetchBars(symbol,timeframe,now,pageCount=HISTORY_PAGES){
   if(bars.length<230)throw new Error("Insufficient confirmed Bybit history for "+symbol+" "+timeframe+": "+bars.length);
   return bars;
 }
+async function countExistingHistory(env){
+  let cursor,stored=0,correct=0,wrong=0;
+  do{
+    const page=await env.ANALYSIS_KV.list({prefix:"v2history:v6:",limit:1000,...(cursor?{cursor}:{})});
+    for(const key of page.keys||[]){
+      stored++;
+      if(key.metadata?.outcome==="CORRECT")correct++;
+      else if(key.metadata?.outcome==="WRONG")wrong++;
+    }
+    cursor=page.list_complete?undefined:page.cursor;
+  }while(cursor);
+  return {stored,correct,wrong};
+}
 async function ensureHistory(env){
-  const stateKey="brain:history:state:v2";
+  const stateKey="brain:history:state:v3";
   let state=await env.ANALYSIS_KV.get(stateKey,"json");
-  const needsExpansion=state?.schema==="bybit-v2-history-v5"&&
+  const needsExpansion=state?.schema==="bybit-v2-history-v6"&&
     (state.status==="INSUFFICIENT_VERIFIED_SAMPLES"||(state.status==="COMPLETE"&&Number(state.stored||0)<TARGET_LABELS));
-  if(state?.schema==="bybit-v2-history-v5"&&state.status!=="FETCHING"&&!needsExpansion&&
-    (state.status!=="COMPLETE"||Number(state.stored||0)>=TARGET_LABELS))return state;
+  if(state?.schema==="bybit-v2-history-v6"&&state.status!=="FETCHING"&&!needsExpansion&&
+    (state.status!=="COMPLETE"||Number(state.stored||0)>=TARGET_LABELS||state.status==="HISTORY_EXHAUSTED"))return state;
   const historyPages=needsExpansion
     ?Math.min(MAX_HISTORY_PAGES,Number(state.historyPages||HISTORY_PAGES)+2)
     :HISTORY_PAGES;
@@ -82,14 +95,19 @@ async function ensureHistory(env){
     return state;
   }
   const now=Date.now(),datasets={};
-  for(const symbol of SYMBOLS){
-    const rows=await Promise.all(Object.keys(INTERVALS).map(async timeframe=>[timeframe,await fetchBars(symbol,timeframe,now,historyPages)]));
-    datasets[symbol]=Object.fromEntries(rows);
-  }
+  // Fetch all supported assets/timeframes concurrently, with bounded page depth.
+  const assetRows=await Promise.all(SYMBOLS.map(async symbol=>{
+    const rows=await Promise.all(Object.keys(INTERVALS).map(async timeframe=>
+      [timeframe,await fetchBars(symbol,timeframe,now,historyPages)]));
+    return [symbol,Object.fromEntries(rows)];
+  }));
+  for(const [symbol,frames] of assetRows)datasets[symbol]=frames;
   const writes=[];
   for(const symbol of SYMBOLS)for(const timeframe of Object.keys(INTERVALS)){
     const bars=datasets[symbol][timeframe];
-    writes.push(env.ANALYSIS_KV.put("brain:history:data:"+symbol+":"+timeframe,JSON.stringify({schema:"bybit-linear-klines-v1",symbol,timeframe,fetchedAt:new Date(now).toISOString(),bars}),{expirationTtl:60*60*24*30}));
+    writes.push(env.ANALYSIS_KV.put("brain:history:data:v3:"+symbol+":"+timeframe,
+      JSON.stringify({schema:"bybit-linear-klines-v1",symbol,timeframe,fetchedAt:new Date(now).toISOString(),bars}),
+      {expirationTtl:60*60*24*30}));
   }
   await Promise.all(writes);
   const streams=[];
@@ -103,9 +121,13 @@ async function ensureHistory(env){
     }
   }
   const maxSteps=Math.max(0,...streams.filter(x=>!x.done).map(x=>x.endIndex-x.startIndex));
-  state={schema:"bybit-v2-history-v5",status:"COLLECTING",source:"Bybit public USDT linear perpetual klines",fetchedAt:new Date(now).toISOString(),startedAt:new Date(Math.ceil(now/TICK_INTERVAL_MS)*TICK_INTERVAL_MS).toISOString(),totalTicks:maxSteps*streams.length,
+  const existing=needsExpansion?await countExistingHistory(env):{stored:0,correct:0,wrong:0};
+  state={schema:"bybit-v2-history-v6",status:existing.stored>=TARGET_LABELS?"COMPLETE":"COLLECTING",
+    source:"Bybit public USDT linear perpetual klines",symbols:SYMBOLS,timeframes:Object.keys(INTERVALS),
+    fetchedAt:new Date(now).toISOString(),startedAt:new Date(now).toISOString(),totalTicks:maxSteps*streams.length,
     labelMethod:"V2 strategy snapshot at confirmed candle close; next candle high/low/close; 1.5 ATR stop, 2R target, 0.18% round-trip friction",
-    targetLabels:TARGET_LABELS,historyPages,stored:0,correct:0,wrong:0,neutral:0,unverified:0,scanned:0,streams};
+    targetLabels:TARGET_LABELS,historyPages,stored:existing.stored,correct:existing.correct,wrong:existing.wrong,
+    neutral:0,unverified:0,scanned:0,streams};
   await env.ANALYSIS_KV.put(stateKey,JSON.stringify(state),{expirationTtl:60*60*24*30});
   return state;
 }
@@ -137,9 +159,9 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
   // time-derived one-candle cursor needed one Cron tick per candle (often weeks
   // for a full replay). A persisted cursor makes bounded batches resumable and
   // prevents duplicate work after retries or Worker restarts.
-  const MAX_REPLAY_STEPS_PER_INVOCATION=4;
+  const MAX_REPLAY_STEPS_PER_INVOCATION=8;
   let cursor=Math.max(0,Number(state.scanned)||0);
-  let processed=0,newStored=0,newCorrect=0,newWrong=0;
+  let processed=0,newStored=0,newCorrect=0,newWrong=0,newNeutral=0,newUnverified=0;
   while(cursor<state.totalTicks&&processed<MAX_REPLAY_STEPS_PER_INVOCATION){
     const streamIndex=cursor%state.streams.length;
     const stepIndex=Math.floor(cursor/state.streams.length);
@@ -148,7 +170,7 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
     processed++;
     if(stream.done)continue;
     const cfg=INTERVALS[stream.timeframe];
-    const barsData=await env.ANALYSIS_KV.get("brain:history:data:"+stream.symbol+":"+stream.timeframe,"json");
+    const barsData=await env.ANALYSIS_KV.get("brain:history:data:v3:"+stream.symbol+":"+stream.timeframe,"json");
     if(barsData?.schema!=="bybit-linear-klines-v1"||!Array.isArray(barsData.bars))throw new Error("Historical cache missing: "+stream.symbol+" "+stream.timeframe);
     const barIndex=stream.startIndex+stepIndex;
     if(barIndex>=stream.endIndex)continue;
@@ -157,7 +179,7 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
 
     const datasets={};
     for(const tf of Object.keys(INTERVALS)){
-      const frame=await env.ANALYSIS_KV.get("brain:history:data:"+stream.symbol+":"+tf,"json");
+      const frame=await env.ANALYSIS_KV.get("brain:history:data:v3:"+stream.symbol+":"+tf,"json");
       if(frame?.schema!=="bybit-linear-klines-v1"||!Array.isArray(frame.bars))throw new Error("Historical cache missing: "+stream.symbol+" "+tf);
       datasets[tf]=frame.bars;
     }
@@ -169,10 +191,10 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
     if(!["LONG","SHORT"].includes(decision))continue;
     const direction=decision==="LONG"?1:-1,atr=Number(snapshot.frames?.entry?.atr);
     const labelled=classifyHistoricalOutcome({direction,entryPrice:bar.close,atr,futureBar:future});
-    if(!["CORRECT","WRONG"].includes(labelled.outcome))continue;
-    const id="BYBIT-HIST-V5:"+stream.symbol+":"+stream.timeframe+":"+bar.time,key="v2history:v5:"+id;
+    if(labelled.outcome==="NEUTRAL"){newNeutral++;continue;}\n    if(labelled.outcome==="UNVERIFIED"){newUnverified++;continue;}\n    if(!["CORRECT","WRONG"].includes(labelled.outcome))continue;
+    const id="BYBIT-HIST-V6:"+stream.symbol+":"+stream.timeframe+":"+bar.time,key="v2history:v6:"+id;
     if(await env.ANALYSIS_KV.get(key))continue;
-    const record={id,system:"V2",paperMode:"HISTORICAL_REPLAY",historical:true,dataSource:"BYBIT_PUBLIC_LINEAR_KLINE",
+    const record={id,system:"V2",paperMode:"HISTORICAL_REPLAY",historical:true,dataSource:"BYBIT_PUBLIC_LINEAR_KLINE",replaySchema:"bybit-v2-history-v6",
       venue:"Bybit USDT perpetual",symbol:stream.symbol,timeframe:stream.timeframe,decision,outcome:labelled.outcome,
       strategy:result.selectedStrategy,entryPrice:bar.close,exitPrice:labelled.exitPrice,pnlPct:labelled.pnlPct,
       stopLoss:labelled.stop,takeProfit1:labelled.target,decidedAt:new Date(decisionAt).toISOString(),
@@ -187,7 +209,7 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
   state.scanned=cursor;
   state.stored=Number(state.stored||0)+newStored;
   state.correct=Number(state.correct||0)+newCorrect;
-  state.wrong=Number(state.wrong||0)+newWrong;
+  state.wrong=Number(state.wrong||0)+newWrong;\n  state.neutral=Number(state.neutral||0)+newNeutral;\n  state.unverified=Number(state.unverified||0)+newUnverified;
   state.updatedAt=new Date(now).toISOString();
   if(state.stored>=TARGET_LABELS)state.status="COMPLETE";
   else if(cursor>=state.totalTicks)state.status=state.historyPages>=MAX_HISTORY_PAGES?"HISTORY_EXHAUSTED":"INSUFFICIENT_VERIFIED_SAMPLES";
