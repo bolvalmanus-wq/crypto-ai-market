@@ -1565,7 +1565,7 @@ export default {
     if(request.method==="GET"&&url.pathname==="/brain/review"){
       if(!env.ANALYSIS_KV)return Response.json({error:"ANALYSIS_KV binding is missing"},{status:503});
       const date=url.searchParams.get("date");
-      const key=date&&/^\\d{4}-\\d{2}-\\d{2}$/.test(date)?"brain:daily-review:"+date:"brain:daily-review:latest";
+      const key=date&&/^\d{4}-\d{2}-\d{2}$/.test(date)?"brain:daily-review:"+date:"brain:daily-review:latest";
       const report=await env.ANALYSIS_KV.get(key,"json");
       return Response.json({available:!!report,report:report||null,mode:"RESEARCH_ONLY",liveDecisionImpact:false},
         {headers:{"Cache-Control":"no-store"}});
@@ -1783,113 +1783,61 @@ export default {
     if (url.pathname === "/observations" && request.method === "GET") {
       try {
         if (!env.ANALYSIS_KV) return Response.json({error:"ANALYSIS_KV binding is missing"},{status:503});
-        const days=Math.max(1,Math.min(30,Number(url.searchParams.get("days"))||30));
-        // Reuse a short-lived KV cache so the dashboard does not consume KV list quota
-        // on every one-minute browser refresh.
-        const cached=await env.ANALYSIS_KV.get("observations:cache:v2","json");
-        if(cached&&cached.days===days&&Number.isFinite(Date.parse(cached.generatedAt))&&Date.now()-Date.parse(cached.generatedAt)<300000) {
-          return Response.json(cached,{headers:{"Cache-Control":"no-store","X-Observations-Cache":"HIT"}});
-        }
+        // Read exactly one requested Moscow calendar day. Never scan the unbounded
+        // legacy decision: namespace: that scan exhausted the account's daily KV list quota.
+        const requested=String(url.searchParams.get("date")||"").trim();
+        const validDate=/^\d{4}-\d{2}-\d{2}$/.test(requested);
         const now=Date.now(), mskNow=new Date(now+3*3600000);
-        const mskMidnightUtc=Date.UTC(mskNow.getUTCFullYear(),mskNow.getUTCMonth(),mskNow.getUTCDate())-3*3600000;
-        const since=mskMidnightUtc-(days-1)*86400000;
+        const today=new Date(Date.UTC(mskNow.getUTCFullYear(),mskNow.getUTCMonth(),mskNow.getUTCDate())).toISOString().slice(0,10);
+        const date=validDate?requested:today;
+        const parsed=Date.parse(date+"T00:00:00Z");
+        if(!validDate||!Number.isFinite(parsed)||new Date(parsed).toISOString().slice(0,10)!==date)
+          return Response.json({error:"তারিখের ফরম্যাট YYYY-MM-DD হতে হবে"},{status:400});
+        const ageDays=Math.floor((Date.parse(today+"T00:00:00Z")-parsed)/86400000);
+        if(ageDays<0||ageDays>=45)
+          return Response.json({error:"শুধু আজ এবং গত ৪৪ দিনের পর্যবেক্ষণ দেখা যাবে"},{status:400});
+        const cacheKey="observations:day:v1:"+date;
+        const cached=await env.ANALYSIS_KV.get(cacheKey,"json");
+        if(cached&&cached.date===date&&Number.isFinite(Date.parse(cached.generatedAt))&&Date.now()-Date.parse(cached.generatedAt)<60000)
+          return Response.json(cached,{headers:{"Cache-Control":"no-store","X-Observations-Cache":"HIT"}});
+        const page=await env.ANALYSIS_KV.list({prefix:"observation:"+date+":",limit:1000});
+        const keys=page.keys||[];
         const records=[];
-        const archiveIds=new Set();
-        // Date-partitioned lookup bounds KV work to the requested 30 calendar days.
-        for(let offset=0;offset<days;offset++){
-          const dayStart=mskMidnightUtc-offset*86400000;
-          const dayKey=new Date(dayStart+3*3600000).toISOString().slice(0,10);
-          let archiveCursor;
-          do{
-            const archivePage=await env.ANALYSIS_KV.list({prefix:"observation:"+dayKey+":",limit:1000,...(archiveCursor?{cursor:archiveCursor}:{})});
-            const archiveKeys=archivePage.keys||[];
-            for(let pos=0;pos<archiveKeys.length;pos+=40){
-              const batch=await Promise.all(archiveKeys.slice(pos,pos+40).map(async item=>{
-                try{
-                  const archived=await env.ANALYSIS_KV.get(item.name,"json");
-                  if(!archived)return null;
-                  // Prefer the matured legacy outcome when this is an actionable signal.
-                  if(["LONG","SHORT"].includes(archived.decision)){
-                    const mature=await env.ANALYSIS_KV.get("decision:"+archived.id,"json");
-                    if(mature)return {...archived,...mature};
-                  }
-                  return archived;
-                }catch(_){return null;}
-              }));
-              for(const record of batch)if(record&&record.id){records.push(record);archiveIds.add(record.id);}
-            }
-            archiveCursor=archivePage.list_complete?undefined:archivePage.cursor;
-          }while(archiveCursor);
+        for(let offset=0;offset<keys.length;offset+=40){
+          const batch=await Promise.all(keys.slice(offset,offset+40).map(async item=>{
+            try{
+              const archived=await env.ANALYSIS_KV.get(item.name,"json");
+              if(!archived||!["LONG","SHORT"].includes(archived.decision))return null;
+              const mature=archived.id?await env.ANALYSIS_KV.get("decision:"+archived.id,"json"):null;
+              return mature?{...archived,...mature}:archived;
+            }catch(error){console.error("Daily observation read failed",{key:item.name,error:String(error)});return null;}
+          }));
+          for(const record of batch)if(record)records.push(record);
         }
-        let cursor;
-        do {
-          const page=await env.ANALYSIS_KV.list({prefix:"decision:",limit:1000,...(cursor?{cursor}:{})});
-          const keys=page.keys||[];
-          // Read records in small batches; metadata lets us skip expired-window keys
-          // before fetching full JSON and avoids a long serial KV read loop.
-          for(let offset=0;offset<keys.length;offset+=40) {
-            const batch=keys.slice(offset,offset+40).filter(item=>{
-              const meta=item.metadata;
-              if(!meta?.decidedAt)return true;
-              const at=Date.parse(meta.decidedAt);
-              return Number.isFinite(at)&&at>=since&&at<=now&&["LONG","SHORT"].includes(meta.decision);
-            });
-            const values=await Promise.all(batch.map(async item=>{
-              try{return await env.ANALYSIS_KV.get(item.name,"json");}
-              catch(error){console.error("Observation record read failed",{key:item.name,error:String(error)});return null;}
-            }));
-            for(const r of values) {
-              if(!r||!["LONG","SHORT"].includes(r.decision)||archiveIds.has(r.id))continue;
-              const at=Date.parse(r.decidedAt||"");
-              if(Number.isFinite(at)&&at>=since&&at<=now)records.push(r);
-            }
-          }
-          cursor=page.list_complete?undefined:page.cursor;
-        } while(cursor);
         records.sort((a,b)=>Date.parse(b.decidedAt)-Date.parse(a.decidedAt));
-        const since24h=now-86400000;
-        const last24h=records.filter(r=>Date.parse(r.decidedAt)>=since24h);
-        const summary=list=>{
-          const done=list.filter(r=>["CORRECT","WRONG"].includes(r.outcome));
-          return {
-            total:list.length,long:list.filter(r=>r.decision==="LONG").length,short:list.filter(r=>r.decision==="SHORT").length,wait:list.filter(r=>r.decision==="WAIT"||r.decision==="NO TRADE").length,
-            btcLong:list.filter(r=>r.symbol==="BTC"&&r.decision==="LONG").length,
-            btcShort:list.filter(r=>r.symbol==="BTC"&&r.decision==="SHORT").length,
-            solLong:list.filter(r=>r.symbol==="SOL"&&r.decision==="LONG").length,
-            solShort:list.filter(r=>r.symbol==="SOL"&&r.decision==="SHORT").length,
-            correct:done.filter(r=>r.outcome==="CORRECT").length,wrong:done.filter(r=>r.outcome==="WRONG").length,
-            neutral:list.filter(r=>r.outcome==="NEUTRAL").length,
-            unverified:list.filter(r=>r.outcome==="UNVERIFIED").length,
-            pending:list.filter(r=>!["CORRECT","WRONG","NEUTRAL","UNVERIFIED"].includes(r.outcome)||r.outcome==="PENDING").length,
-            accuracy:done.length?done.filter(r=>r.outcome==="CORRECT").length/done.length*100:null
-          };
-        };
-        const daily=Array.from({length:days},(_,i)=>{
-          const dayStart=mskMidnightUtc-(days-1-i)*86400000;
-          const key=new Date(dayStart+3*3600000).toISOString().slice(0,10);
-          const list=records.filter(r=>new Date(Date.parse(r.decidedAt)+3*3600000).toISOString().slice(0,10)===key);
-          const done=list.filter(r=>["CORRECT","WRONG"].includes(r.outcome));
-          return {
-            date:key,total:list.length,long:list.filter(r=>r.decision==="LONG").length,short:list.filter(r=>r.decision==="SHORT").length,wait:list.filter(r=>r.decision==="WAIT"||r.decision==="NO TRADE").length,
-            correct:done.filter(r=>r.outcome==="CORRECT").length,wrong:done.filter(r=>r.outcome==="WRONG").length,
-            neutral:list.filter(r=>r.outcome==="NEUTRAL").length,unverified:list.filter(r=>r.outcome==="UNVERIFIED").length,
-            pending:list.filter(r=>!["CORRECT","WRONG","NEUTRAL","UNVERIFIED"].includes(r.outcome)||r.outcome==="PENDING").length,
-            accuracy:done.length?done.filter(r=>r.outcome==="CORRECT").length/done.length*100:null,
-            records:list.map(r=>({id:r.id,symbol:r.symbol,timeframe:r.timeframe,decision:r.decision,decidedAt:r.decidedAt,entryPrice:r.entryPrice,outcome:r.outcome,pnlPct:r.pnlPct??null,confidenceScore:r.confidenceScore,durationMinutes:r.durationMinutes,exitPrice:r.exitPrice??null}))
-          };
-        });
-        const project=r=>({id:r.id,symbol:r.symbol,timeframe:r.timeframe,decision:r.decision,decidedAt:r.decidedAt,entryPrice:r.entryPrice,exitPrice:r.exitPrice??null,outcome:r.outcome,pnlPct:r.pnlPct??null,confidenceScore:r.confidenceScore,durationMinutes:r.durationMinutes,reason:r.reason??null});
+        const done=records.filter(r=>["CORRECT","WRONG"].includes(r.outcome));
         const payload={
-          days,generatedAt:new Date().toISOString(),timezone:"Europe/Moscow",retentionDays:45,
-          summary:summary(records),summary24h:summary(last24h),summary30d:summary(records),daily,
-          records24h:last24h.map(project),records30d:records.map(project),records:records.map(project)
+          date,generatedAt:new Date().toISOString(),timezone:"Europe/Moscow",retentionDays:45,
+          summary:{
+            total:records.length,long:records.filter(r=>r.decision==="LONG").length,
+            short:records.filter(r=>r.decision==="SHORT").length,
+            correct:done.filter(r=>r.outcome==="CORRECT").length,
+            wrong:done.filter(r=>r.outcome==="WRONG").length,
+            pending:records.filter(r=>!["CORRECT","WRONG","NEUTRAL","UNVERIFIED"].includes(r.outcome)||r.outcome==="PENDING").length
+          },
+          records:records.map(r=>({
+            id:r.id,symbol:r.symbol,timeframe:r.timeframe,decision:r.decision,
+            decidedAt:r.decidedAt,entryPrice:r.entryPrice,exitPrice:r.exitPrice??null,
+            outcome:r.outcome,pnlPct:r.pnlPct??null,confidenceScore:r.confidenceScore,
+            durationMinutes:r.durationMinutes,reason:r.reason??null
+          }))
         };
-        try{await env.ANALYSIS_KV.put("observations:cache:v2",JSON.stringify(payload),{expirationTtl:300});}
-        catch(cacheError){console.error("Observations cache write failed",String(cacheError));}
+        try{await env.ANALYSIS_KV.put(cacheKey,JSON.stringify(payload),{expirationTtl:60});}
+        catch(cacheError){console.error("Daily observation cache write failed",String(cacheError));}
         return Response.json(payload,{headers:{"Cache-Control":"no-store","X-Observations-Cache":"MISS"}});
-      } catch(error) {
-        console.error("Observations endpoint failed",String(error),error?.stack||"");
-        return Response.json({error:"পর্যবেক্ষণের হিসাব তৈরি করা যায়নি",details:error instanceof Error?error.message:String(error)},{status:500,headers:{"Cache-Control":"no-store"}});
+      }catch(error){
+        console.error("Daily observations endpoint failed",String(error),error?.stack||"");
+        return Response.json({error:"দৈনিক পর্যবেক্ষণের হিসাব তৈরি করা যায়নি",details:error instanceof Error?error.message:String(error)},{status:500,headers:{"Cache-Control":"no-store"}});
       }
     }
     if (url.pathname === "/v2/status" && request.method === "GET") {
