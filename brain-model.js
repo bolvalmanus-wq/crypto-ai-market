@@ -1,6 +1,6 @@
 // Lightweight, interpretable supervised-learning brain for V2 paper-trade research.
 // It never authorizes or changes production LONG/SHORT decisions.
-const FEATURE_SCHEMA="v2-brain-features-4";
+const FEATURE_SCHEMA="v2-brain-features-5";
 // Promote only after a larger, balanced, chronological evidence set.
 const MIN_TRAINING_SAMPLES=400;
 const MIN_PER_CLASS=120;
@@ -80,6 +80,28 @@ export function brainFeatures(record){
     out.push(avail.openInterest?clamp(num(der.oiChangePct)*dir,-10,10):0,Number(avail.openInterest===true));
     out.push(avail.funding?clamp(num(der.fundingRate)*dir*10000,-10,10):0,Number(avail.funding===true));
     out.push(avail.longShort?clamp((num(der.longRatio)-.5)*2*dir,-1,1):0,Number(avail.longShort===true));
+    // Candle-to-candle pressure features: a compact, direction-aware reading of
+    // close location, engulfing/pin rejection, structure shifts and volume flow.
+    // These are learned from later verified outcomes; they are not probabilities.
+    const pressureEdge=clamp(
+      num(c.closePosition)*.28+
+      (Number(c.bullishEngulfing)-Number(c.bearishEngulfing))*.16+
+      (Number(c.bullishPin)-Number(c.bearishPin))*.10+
+      num(vol.volumePressureProxy)*.16+
+      num(vol.obvSlope)*.10+
+      (Number(st.bosBull)-Number(st.bosBear))*.10+
+      (Number(st.chochBull)-Number(st.chochBear))*.10+
+      (Number(st.liquiditySweepLow)-Number(st.liquiditySweepHigh))*.10,
+      -1,1
+    );
+    const reversalEdge=clamp(
+      (Number(st.liquiditySweepLow)-Number(st.liquiditySweepHigh))*.5+
+      (Number(st.chochBull)-Number(st.chochBear))*.3+
+      (Number(c.bullishPin)-Number(c.bearishPin))*.2,-1,1
+    );
+    out.push(pressureEdge*dir,reversalEdge*dir,
+      clamp(num(vol.relativeVolume)/3,0,3),
+      clamp(num(c.closePosition)*dir,-1,1));
   }
   const scores=snap.scoreBreakdown||{};
   for(const k of ["trend","structure","momentum","volume","multiTimeframe","regime"])out.push(clamp(num(scores[k])/25,0,1));

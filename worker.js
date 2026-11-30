@@ -1430,7 +1430,7 @@ async function buildDailyBrainReview(env, generatedAt = new Date()){
 async function trainV2Brain(env){
   if(!env.ANALYSIS_KV)return;
   const keys=[];
-  for(const prefix of ["v2paper:","v2history:v4:"]){
+  for(const prefix of ["v2paper:","v2history:v5:"]){
     let cursor;
     do{
       const page=await env.ANALYSIS_KV.list({prefix,limit:1000,...(cursor?{cursor}:{})});
@@ -1449,10 +1449,10 @@ async function trainV2Brain(env){
   }
   const trained=trainBrainModel(records,Date.now());
   const previous=await env.ANALYSIS_KV.get("brain:model:v1","json");
-  const previousCompatible=previous?.schema==="v2-brain-features-4";
+  const previousCompatible=previous?.schema==="v2-brain-features-5";
   if(previous&&!previousCompatible&&!trained.model)await env.ANALYSIS_KV.delete("brain:model:v1");
-  const historicalRecords=selected.filter(x=>String(x.name).startsWith("v2history:v4:")).length;
-  const status={...trained.status,modelSchema:"v2-brain-features-4",historicalRecords,
+  const historicalRecords=selected.filter(x=>String(x.name).startsWith("v2history:v5:")).length;
+  const status={...trained.status,modelSchema:"v2-brain-features-5",historicalRecords,
     activeModelAvailable:!!(trained.model||previousCompatible),
     activeModelTrainedAt:trained.model?.trainedAt||(previousCompatible?previous.trainedAt:null),
     recordsScanned:selected.length};
@@ -1808,7 +1808,7 @@ export default {
         ]);
       }catch(_){}
       // Re-train immediately when the feature schema changes, then refresh every six hours.
-      const brainSchemaMismatch=!!brainModel&&brainModel.schema!=="v2-brain-features-4";
+      const brainSchemaMismatch=!!brainModel&&brainModel.schema!=="v2-brain-features-5";
       if(!brainStatus||brainSchemaMismatch||scheduledDate.getUTCHours()%6===0){
         try{await trainV2Brain(env);}
         catch(error){console.error("V2 shadow brain training failed",String(error));}
