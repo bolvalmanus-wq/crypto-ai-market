@@ -1223,11 +1223,12 @@ async function runOne(env, symbol, tf, options = {}) {
       console.error("Legacy decision ledger write failed",{decisionId,error:String(error)});
     }
   }
-  // Durable observation archive: store only actionable LONG/SHORT decisions
-  // under date-partitioned keys. Retain 45 days for recovery and review.
+  // Store actionable observations in a small daily shard per symbol/timeframe.
+  // The reader fetches six exact keys and never calls KV list(), avoiding the
+  // account-wide daily list quota. Each symbol/timeframe is written independently.
   if(["LONG","SHORT"].includes(analysis.decision))try{
     const archiveDate=new Date(Date.parse(result.generatedAt)+3*3600000).toISOString().slice(0,10);
-    const archiveKey="observation:"+archiveDate+":"+decisionId;
+    const shardKey="observation:day:v2:"+archiveDate+":"+symbol+":"+tf;
     const archiveRecord={
       id:decisionId,symbol,timeframe:tf,decision:analysis.decision,
       confidenceScore:Number(result.analysis.confidenceScore)||0,
@@ -1235,13 +1236,18 @@ async function runOne(env, symbol, tf, options = {}) {
       decidedAt:result.generatedAt,candleCloseTime:result.candleCloseTime,
       durationMinutes:Number(result.analysis.durationMinutes)||({"30m":30,"1h":60,"4h":240}[tf]||30),
       reason:String(result.analysis.reason||"").slice(0,500),
-      outcome:"PENDING",archiveVersion:1
+      outcome:"PENDING",archiveVersion:2
     };
-    const prior=await env.ANALYSIS_KV.get(archiveKey);
-    if(!prior)await env.ANALYSIS_KV.put(archiveKey,JSON.stringify(archiveRecord),{
-      expirationTtl:60*60*24*45,
-      metadata:{id:decisionId,symbol,timeframe:tf,decision:analysis.decision,decidedAt:result.generatedAt,outcome:"PENDING"}
+    const shard=await env.ANALYSIS_KV.get(shardKey,"json")||{date:archiveDate,symbol,timeframe:tf,records:[]};
+    const shardRecords=Array.isArray(shard.records)?shard.records:[];
+    const existingIndex=shardRecords.findIndex(item=>item&&item.id===decisionId);
+    if(existingIndex>=0)shardRecords[existingIndex]=archiveRecord;
+    else shardRecords.push(archiveRecord);
+    shardRecords.sort((a,b)=>Date.parse(a.decidedAt)-Date.parse(b.decidedAt));
+    await env.ANALYSIS_KV.put(shardKey,JSON.stringify({date:archiveDate,symbol,timeframe:tf,records:shardRecords}),{
+      expirationTtl:60*60*24*45
     });
+    try{await env.ANALYSIS_KV.delete("observations:day:v1:"+archiveDate);}catch(_){}
     try{await env.ANALYSIS_KV.delete("observations:cache:v2");}catch(_){}
   }catch(error){
     result.storageWarnings=[...(result.storageWarnings||[]),"Observation archive write failed"];
@@ -1800,19 +1806,43 @@ export default {
         const cached=await env.ANALYSIS_KV.get(cacheKey,"json");
         if(cached&&cached.date===date&&Number.isFinite(Date.parse(cached.generatedAt))&&Date.now()-Date.parse(cached.generatedAt)<60000)
           return Response.json(cached,{headers:{"Cache-Control":"no-store","X-Observations-Cache":"HIT"}});
-        const page=await env.ANALYSIS_KV.list({prefix:"observation:"+date+":",limit:1000});
-        const keys=page.keys||[];
+        // Six exact reads replace KV list(): BTC/SOL x 30m/1h/4h.
+        const shardSpecs=["BTC","SOL"].flatMap(symbol=>["30m","1h","4h"].map(timeframe=>({symbol,timeframe,key:"observation:day:v2:"+date+":"+symbol+":"+timeframe})));
+        const shards=await Promise.all(shardSpecs.map(async spec=>{
+          try{return await env.ANALYSIS_KV.get(spec.key,"json");}
+          catch(error){console.error("Daily observation shard read failed",{key:spec.key,error:String(error)});return null;}
+        }));
         const records=[];
-        for(let offset=0;offset<keys.length;offset+=40){
-          const batch=await Promise.all(keys.slice(offset,offset+40).map(async item=>{
+        for(let i=0;i<shards.length;i++){
+          const shard=shards[i];
+          if(!shard||shard.date!==date||!Array.isArray(shard.records))continue;
+          for(const archived of shard.records){
+            if(!archived||!["LONG","SHORT"].includes(archived.decision))continue;
             try{
-              const archived=await env.ANALYSIS_KV.get(item.name,"json");
-              if(!archived||!["LONG","SHORT"].includes(archived.decision))return null;
               const mature=archived.id?await env.ANALYSIS_KV.get("decision:"+archived.id,"json"):null;
-              return mature?{...archived,...mature}:archived;
-            }catch(error){console.error("Daily observation read failed",{key:item.name,error:String(error)});return null;}
-          }));
-          for(const record of batch)if(record)records.push(record);
+              records.push(mature?{...archived,...mature}:archived);
+            }catch(error){console.error("Daily observation outcome read failed",{id:archived.id,error:String(error)});records.push(archived);}
+          }
+        }
+        // Recover the latest decision for this day from the existing latest snapshot
+        // and decision ledger, covering a signal created before the shard writer deploy.
+        if(date===today){
+          for(const symbol of ["BTC","SOL"]){
+            try{
+              const snapshot=await env.ANALYSIS_KV.get("latest:"+symbol,"json");
+              for(const timeframe of ["30m","1h","4h"]){
+                const latest=snapshot?.[timeframe];
+                const direction=latest?.analysis?.decision;
+                if(!latest||!["LONG","SHORT"].includes(direction))continue;
+                const latestDate=new Date(Date.parse(latest.generatedAt)+3*3600000).toISOString().slice(0,10);
+                if(latestDate!==date)continue;
+                const id=symbol+":"+timeframe+":"+Date.parse(latest.candleCloseTime);
+                if(records.some(record=>record.id===id))continue;
+                const ledger=await env.ANALYSIS_KV.get("decision:"+id,"json");
+                if(ledger&&["LONG","SHORT"].includes(ledger.decision))records.push(ledger);
+              }
+            }catch(error){console.error("Latest decision recovery failed",{symbol,error:String(error)});}
+          }
         }
         records.sort((a,b)=>Date.parse(b.decidedAt)-Date.parse(a.decidedAt));
         const done=records.filter(r=>["CORRECT","WRONG"].includes(r.outcome));
