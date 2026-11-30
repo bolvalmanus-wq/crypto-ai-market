@@ -1428,21 +1428,21 @@ async function buildDailyBrainReview(env, generatedAt = new Date()){
 
 async function trainV2Brain(env){
   if(!env.ANALYSIS_KV)return;
-  const keys=[];let cursor;
-  do{
-    for(const prefix of ["v2paper:","v2history:"]){
-    let prefixCursor;
+  const keys=[];
+  for(const prefix of ["v2paper:","v2history:"]){
+    let cursor;
     do{
-      const page=await env.ANALYSIS_KV.list({prefix,limit:1000,...(prefixCursor?{cursor:prefixCursor}:{})});
+      const page=await env.ANALYSIS_KV.list({prefix,limit:1000,...(cursor?{cursor}:{})});
       keys.push(...(page.keys||[]));
-      prefixCursor=page.list_complete?undefined:page.cursor;
-    }while(prefixCursor);
+      cursor=page.list_complete?undefined:page.cursor;
+    }while(cursor);
   }
   keys.sort((a,b)=>(Date.parse(b.metadata?.decidedAt||"")||0)-(Date.parse(a.metadata?.decidedAt||"")||0));
   const selected=keys.slice(0,2000),records=[];
   for(let offset=0;offset<selected.length;offset+=50){
     const batch=await Promise.all(selected.slice(offset,offset+50).map(async item=>{
-      try{return await env.ANALYSIS_KV.get(item.name,"json");}catch(error){console.warn("Brain training record read failed",item.name,String(error));return null;}
+      try{return await env.ANALYSIS_KV.get(item.name,"json");}
+      catch(error){console.warn("Brain training record read failed",item.name,String(error));return null;}
     }));
     records.push(...batch.filter(Boolean));
   }
