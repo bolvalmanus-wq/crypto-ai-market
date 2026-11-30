@@ -1882,8 +1882,8 @@ export default {
         const project=r=>({id:r.id,symbol:r.symbol,timeframe:r.timeframe,decision:r.decision,decidedAt:r.decidedAt,entryPrice:r.entryPrice,exitPrice:r.exitPrice??null,outcome:r.outcome,pnlPct:r.pnlPct??null,confidenceScore:r.confidenceScore,durationMinutes:r.durationMinutes,reason:r.reason??null});
         const payload={
           days,generatedAt:new Date().toISOString(),timezone:"Europe/Moscow",retentionDays:45,
-          summary:summary(records),summary24h:summary(last24h),daily,
-          records24h:last24h.map(project),records:records.map(project)
+          summary:summary(records),summary24h:summary(last24h),summary30d:summary(records),daily,
+          records24h:last24h.map(project),records30d:records.map(project),records:records.map(project)
         };
         try{await env.ANALYSIS_KV.put("observations:cache:v2",JSON.stringify(payload),{expirationTtl:300});}
         catch(cacheError){console.error("Observations cache write failed",String(cacheError));}
