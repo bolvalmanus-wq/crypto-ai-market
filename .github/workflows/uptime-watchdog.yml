@@ -77,6 +77,9 @@ jobs:
             fi
             echo "$symbol 30m indicator decision=$decision candleClose=$actual_close expected=$(date -u -d "@$expected_sec" --iso-8601=seconds)"
           done
+          echo "All production uptime checks passed."
+          jq '{timestamp,analysisKv,routes}' /tmp/worker-health.json
+          jq '{status,ageSeconds,staleAfterSeconds,lastCompletedAt:.heartbeat.lastCompletedAt,successfulAnalyses:.heartbeat.successfulAnalyses,failedAnalyses:.heartbeat.failedAnalyses,marketFetchErrors:.heartbeat.marketFetchErrors}' /tmp/heartbeat.json
       - name: Create or update a production incident for manual review
         if: failure()
         uses: actions/github-script@v7
@@ -93,8 +96,8 @@ jobs:
               "",
               "Please open the workflow run to see the failing check and logs. Transient network errors are retried automatically; this issue is an escalation for problems that remain after retries.",
               "",
-              "No live trading rules were changed by this watchdog. Do not apply a code change without reviewing the failure first."
-            ].join("\\n");
+              "No live trading rules were changed by this watchdog. Review the failure before applying any code change."
+            ].join("\n");
             const existing = await github.rest.issues.listForRepo({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -109,6 +112,3 @@ jobs:
               const created = await github.rest.issues.create({ owner: context.repo.owner, repo: context.repo.repo, title, body });
               core.warning(`Created incident #${created.data.number}`);
             }
-          echo "All production uptime checks passed."
-          jq '{timestamp,analysisKv,routes}' /tmp/worker-health.json
-          jq '{status,ageSeconds,staleAfterSeconds,lastCompletedAt:.heartbeat.lastCompletedAt,successfulAnalyses:.heartbeat.successfulAnalyses,failedAnalyses:.heartbeat.failedAnalyses,marketFetchErrors:.heartbeat.marketFetchErrors}' /tmp/heartbeat.json
