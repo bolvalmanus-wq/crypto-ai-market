@@ -421,8 +421,13 @@ function analyze(data, tf) {
     higherTimeframe: null,
     derivatives: data.derivatives ? {
       openInterest: tf === "30m" ? data.derivatives.openInterest30m : tf === "1h" ? data.derivatives.openInterest1h : null,
+      openInterest30m:data.derivatives.openInterest30m,
+      openInterest1h:data.derivatives.openInterest1h,
       longShort: tf === "30m" ? data.derivatives.longShort30m : tf === "1h" ? data.derivatives.longShort1h : null,
+      longShort30m:data.derivatives.longShort30m,
+      longShort1h:data.derivatives.longShort1h,
       orderbook: data.derivatives.orderbook,
+      tradeFlow:data.derivatives.tradeFlow,
       fundingHistory: data.derivatives.fundingHistory
     } : null,
     candleCloseTime: new Date(closeTime).toISOString()
@@ -535,6 +540,50 @@ function calculateAgentIndicatorSets(market){
     emaSlopePct,rsiSlope,macdAcceleration,chaikinMoneyFlow:cmf,roc3,
     note:"প্রাথমিক চাপের সংকেত; একা ট্রেড এন্ট্রি অনুমোদন করে না"};
 
+  // Derivatives/order-flow confirmation is an independent evidence family.
+  // Missing feeds remain unavailable; they never create a synthetic vote.
+  const derivatives=market.derivatives||{};
+  const book=derivatives.orderbook;
+  let bookImbalance=null;
+  if(Array.isArray(book?.bids)&&Array.isArray(book?.asks)&&book.bids.length&&book.asks.length){
+    const bid=book.bids.slice(0,20).reduce((sum,x)=>sum+Number(x[0])*Number(x[1]),0);
+    const ask=book.asks.slice(0,20).reduce((sum,x)=>sum+Number(x[0])*Number(x[1]),0);
+    if(Number.isFinite(bid)&&Number.isFinite(ask)&&bid+ask>0)bookImbalance=(bid-ask)/(bid+ask);
+  }
+  const trades=derivatives.tradeFlow||derivatives.takerBuySell||{};
+  const buy=Number.isFinite(Number(trades.buyVolume))?Number(trades.buyVolume):null;
+  const sell=Number.isFinite(Number(trades.sellVolume))?Number(trades.sellVolume):null;
+  const tradeDelta=buy!==null&&sell!==null&&buy+sell>0?(buy-sell)/(buy+sell):null;
+  // Exchange APIs may return newest-first; sort by timestamp before comparing endpoints.
+  const chronological=rows=>Array.isArray(rows)?rows.slice().sort((a,b)=>Number(a?.time)-Number(b?.time)):[];
+  const oiRows=chronological(derivatives.openInterest30m?.length?derivatives.openInterest30m:derivatives.openInterest1h);
+  const oiChange=oiRows.length>=2&&Number(oiRows[0]?.value)>0
+    ? Number(oiRows.at(-1)?.value)/Number(oiRows[0].value)-1:null;
+  const fundingRows=chronological(derivatives.fundingHistory);
+  const funding=Number.isFinite(Number(fundingRows.at(-1)?.rate))?Number(fundingRows.at(-1).rate):null;
+  const ratioRows=chronological(derivatives.longShort30m?.length?derivatives.longShort30m:derivatives.longShort1h);
+  const longRatio=ratioRows.length&&Number.isFinite(Number(ratioRows.at(-1)?.long))
+    ?Number(ratioRows.at(-1).long):null;
+  const flowParts=[];
+  if(tradeDelta!==null)flowParts.push({value:Math.max(-1,Math.min(1,tradeDelta*3)),weight:.42});
+  if(bookImbalance!==null)flowParts.push({value:Math.max(-1,Math.min(1,bookImbalance*2)),weight:.30});
+  if(oiChange!==null&&Number.isFinite(oiChange)){
+    // Rising OI confirms price direction; falling OI during a move warns of a squeeze/short-cover.
+    const priceMove=pct(p,closes[Math.max(0,closes.length-4)])/100;
+    flowParts.push({value:Math.sign(priceMove)*Math.max(-1,Math.min(1,oiChange*12)),weight:.18});
+  }
+  if(funding!==null&&longRatio!==null){
+    const crowdedLong=funding>.0003&&longRatio>.60;
+    const crowdedShort=funding<-.0003&&longRatio<.40;
+    if(crowdedLong||crowdedShort)flowParts.push({value:crowdedLong?-.65:.65,weight:.10});
+  }
+  const flowWeight=flowParts.reduce((sum,x)=>sum+x.weight,0);
+  const marketFlow=flowWeight>0?{
+    available:true,bias:flowParts.reduce((sum,x)=>sum+x.value*x.weight,0)/flowWeight,
+    tradeDelta,bookImbalance,oiChangePct:oiChange===null?null:oiChange*100,
+    fundingRate:funding,longRatio,
+    sources:flowParts.map(x=>x.weight===.42?"executed-trade delta":x.weight===.30?"order-book imbalance":x.weight===.18?"open-interest/price interaction":"crowded funding/positioning")
+  }:{available:false,bias:null,tradeDelta:null,bookImbalance:null,oiChangePct:null,fundingRate:funding,longRatio};
 
   return {
     gemma:{name:"Ichimoku Cloud + Rolling VWAP(20) + Fibonacci + Volume Profile(12-bin proxy)",price:p,ichimoku:{tenkan,kijun,spanA,spanB,priceVsCloud:p>Math.max(spanA,spanB)?"ABOVE":p<Math.min(spanA,spanB)?"BELOW":"INSIDE"},vwap:{value:vwap,priceVsVwap:p>=vwap?"ABOVE":"BELOW"},fibonacci:{r382:range.high-width*.382,r500:range.high-width*.5,r618:range.high-width*.618},volumeProfile},
@@ -542,7 +591,7 @@ function calculateAgentIndicatorSets(market){
     openai:{name:"Donchian + Keltner + ATR Squeeze + Choppiness",donchian:dc,keltner:{mid:e20,upper:e20+2*atr,lower:e20-2*atr},position:p>dc.high?"BREAKOUT_UP":p<dc.low?"BREAKOUT_DOWN":p>e20+2*atr?"ABOVE_KELTNER":p<e20-2*atr?"BELOW_KELTNER":"INSIDE_CHANNEL",atrPercentile,choppiness},
     llama:{name:"Supertrend + OBV + MFI + Chaikin Oscillator",supertrend:{atr,ema20:e20,direction:supertrendDirection},obv:{value:obv,recentFlow:obvRecent,direction:obvRecent>0?"UP":obvRecent<0?"DOWN":"FLAT"},moneyFlowIndex:moneyFlow,chaikinOscillator:chaikinOsc},
     qwen:{name:"ROC + Ultimate Oscillator + TRIX + DPO",rateOfChange:roc,ultimateOscillator:ultimateOsc,trix,detrendedPriceOscillator:dpo},
-    earlyWarning
+    earlyWarning,marketFlow
   };
 }
 function calculateAdvancedIndicatorScore(sets, baseScore, marketIndicators = {}) {
@@ -569,7 +618,9 @@ function calculateAdvancedIndicatorScore(sets, baseScore, marketIndicators = {})
    // Leading-pressure evidence helps identify weakening momentum before ADX expands.
    momentum:(cci+will+roc+ultimate+trix+dpo+clamp(Number(sets?.earlyWarning?.score)))/7,
    participation:(vwapScore+pocScore+obv+mfi+chaikin+clamp(Number(sets?.earlyWarning?.chaikinMoneyFlow)*2))/6,
-   structure:(don+kel+fibScore)/3
+   structure:(don+kel+fibScore)/3,
+   // A fifth, independent flow/positioning group is counted only when exchange data exists.
+   flow:sets?.marketFlow?.available===true?clamp(Number(sets.marketFlow.bias)):null
  };
  const adx=Number(marketIndicators.adx),chop=Number(o.choppiness),atrPct=Number(o.atrPercentile);
  const ranging=(Number.isFinite(chop)&&chop>=61.8)||(Number.isFinite(adx)&&adx<18);
@@ -577,15 +628,21 @@ function calculateAdvancedIndicatorScore(sets, baseScore, marketIndicators = {})
  const regime=ranging?"RANGE":lowVolatility?"LOW_VOLATILITY":Number.isFinite(adx)&&adx>=25?"TREND":"MIXED";
  // Regime-adaptive weighting: trend-following evidence dominates clean trends;
  // mean-reversion/momentum and participation gain weight in choppy ranges.
- const groupWeights=ranging
+ const baseWeights=ranging
    ? {trend:.14,momentum:.34,participation:.30,structure:.22}
    : regime==="LOW_VOLATILITY"
      ? {trend:.24,momentum:.24,participation:.24,structure:.28}
      : regime==="TREND"
        ? {trend:.42,momentum:.22,participation:.22,structure:.14}
        : {trend:.28,momentum:.26,participation:.25,structure:.21};
- const grouped=Object.entries(groups).reduce((sum,[key,value])=>sum+value*groupWeights[key],0);
- const validGroups=Object.values(groups).filter(Number.isFinite);
+ const hasFlow=Number.isFinite(groups.flow);
+ const groupWeights=hasFlow
+   ? {...Object.fromEntries(Object.entries(baseWeights).map(([key,value])=>[key,value*.82])),flow:.18}
+   : baseWeights;
+ const activeGroups=Object.entries(groups).filter(([,value])=>Number.isFinite(value));
+ const activeWeight=activeGroups.reduce((sum,[key])=>sum+(groupWeights[key]||0),0)||1;
+ const grouped=activeGroups.reduce((sum,[key,value])=>sum+value*(groupWeights[key]||0)/activeWeight,0);
+ const validGroups=activeGroups.map(([,value])=>value);
  const agreement=validGroups.filter(value=>Math.abs(value)>=.12&&Math.sign(value)===Math.sign(grouped)).length;
  const disagreement=validGroups.filter(value=>Math.abs(value)>=.25&&Math.sign(value)!==Math.sign(grouped)).length;
  // In uncertain/ranging regimes, suppress directional scores rather than
@@ -595,7 +652,7 @@ function calculateAdvancedIndicatorScore(sets, baseScore, marketIndicators = {})
  const score=clamp(combined*regimeFactor);
  const entryThreshold=ranging?.76:lowVolatility?.74:regime==="TREND"?.60:.68;
  return {score,advancedScore:grouped,regimeFactor,entryThreshold,regime,agreement,disagreement,groups,groupWeights,
-   components:{ichimoku:ich,vwap:vwapScore,volumeProfile:pocScore,fibonacci:fibScore,parabolicSar:sar,cci,williamsR:will,aroon,donchian:don,keltner:kel,supertrend,obv,mfi,chaikin,roc,ultimateOscillator:ultimate,trix,dpo,earlyWarning:sets?.earlyWarning||null,choppiness:Number.isFinite(chop)?chop:null,atrPercentile:Number.isFinite(atrPct)?atrPct:null,adx:Number.isFinite(adx)?adx:null}};
+   components:{ichimoku:ich,vwap:vwapScore,volumeProfile:pocScore,fibonacci:fibScore,parabolicSar:sar,cci,williamsR:will,aroon,donchian:don,keltner:kel,supertrend,obv,mfi,chaikin,roc,ultimateOscillator:ultimate,trix,dpo,earlyWarning:sets?.earlyWarning||null,marketFlow:sets?.marketFlow||{available:false},choppiness:Number.isFinite(chop)?chop:null,atrPercentile:Number.isFinite(atrPct)?atrPct:null,adx:Number.isFinite(adx)?adx:null}};
 }
 
 function buildThirtyMinuteCandles(data) {
