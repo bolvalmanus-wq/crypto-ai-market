@@ -1215,7 +1215,7 @@ async function runOne(env, symbol, tf, options = {}) {
     try{
       const existingDecision = await env.ANALYSIS_KV.get("decision:" + decisionId, "json");
       if (!existingDecision) {
-        await env.ANALYSIS_KV.put("decision:" + decisionId, JSON.stringify(decisionRecord), {expirationTtl:60*60*24*11,metadata:{id:decisionRecord.id,symbol:decisionRecord.symbol,timeframe:decisionRecord.timeframe,decision:decisionRecord.decision,decidedAt:decisionRecord.decidedAt,outcome:decisionRecord.outcome}});
+        await env.ANALYSIS_KV.put("decision:" + decisionId, JSON.stringify(decisionRecord), {expirationTtl:60*60*24*45,metadata:{id:decisionRecord.id,symbol:decisionRecord.symbol,timeframe:decisionRecord.timeframe,decision:decisionRecord.decision,decidedAt:decisionRecord.decidedAt,outcome:decisionRecord.outcome}});
         try{await env.ANALYSIS_KV.delete("observations:cache:v2");}catch(cacheError){console.error("Observation cache invalidation failed",String(cacheError));}
       }
     }catch(error){
@@ -1485,8 +1485,28 @@ async function evaluateMaturedDecisions(env) {
       }
     }
     try{
-      await env.ANALYSIS_KV.put(item.key,JSON.stringify(r),{expirationTtl:60*60*24*11,metadata:{id:r.id,symbol:r.symbol,timeframe:r.timeframe,decision:r.decision,decidedAt:r.decidedAt,outcome:r.outcome}});
-      try{await env.ANALYSIS_KV.delete("observations:cache:v1");}catch(cacheError){console.error("Observation cache invalidation failed",String(cacheError));}
+      // Keep the result ledger for the same 45-day window as the observation archive.
+      await env.ANALYSIS_KV.put(item.key,JSON.stringify(r),{expirationTtl:60*60*24*45,metadata:{id:r.id,symbol:r.symbol,timeframe:r.timeframe,decision:r.decision,decidedAt:r.decidedAt,outcome:r.outcome}});
+      // Persist the matured result into the daily shard as well. This prevents a
+      // still-pending archive row if the legacy ledger later expires or is unavailable.
+      if(item.key.startsWith("decision:") && r.id && r.symbol && r.timeframe && r.decidedAt){
+        try{
+          const archiveDate=new Date(Date.parse(r.decidedAt)+3*3600000).toISOString().slice(0,10);
+          const shardKey="observation:day:v2:"+archiveDate+":"+r.symbol+":"+r.timeframe;
+          const shard=await env.ANALYSIS_KV.get(shardKey,"json");
+          if(shard&&Array.isArray(shard.records)){
+            const index=shard.records.findIndex(record=>record&&record.id===r.id);
+            if(index>=0){
+              shard.records[index]={...shard.records[index],outcome:r.outcome,exitPrice:r.exitPrice??null,
+                pnlPct:r.pnlPct??null,evaluatedAt:r.evaluatedAt??null,evaluationNote:r.evaluationNote??null,
+                exitCandleTime:r.exitCandleTime??null,exitPriceSource:r.exitPriceSource??null};
+              await env.ANALYSIS_KV.put(shardKey,JSON.stringify(shard),{expirationTtl:60*60*24*45});
+            }
+          }
+          // The API cache is date-scoped; invalidate the exact key it actually reads.
+          await env.ANALYSIS_KV.delete("observations:day:v1:"+archiveDate);
+        }catch(archiveError){console.error("Matured observation shard sync failed",{id:r.id,error:String(archiveError)});}
+      }
     }catch(error){
       console.error("Matured decision ledger update failed",{key:item.key,error:String(error)});
     }
