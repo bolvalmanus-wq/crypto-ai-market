@@ -45,11 +45,18 @@ jobs:
           jq -e '.ok == true and .status == "OK" and .heartbeat.lastCompletedAt != null and .ageSeconds <= 420' /tmp/pages-heartbeat.json >/dev/null
           # Exercise the real brain status path: it also refreshes diagnostics/training status.
           probe "V2 shadow brain status" "$WORKER/brain/status" /tmp/brain-status.json
-          jq -e '.mode == "SHADOW_ONLY" and .liveDecisionImpact == false and
+          jq -e '(.mode == "SHADOW_ONLY" or .mode == "VALIDATED_LIVE_VETO") and
+            (.liveDecisionImpact == .liveBrainIntegration.modelValidated) and
+            .liveBrainIntegration.requiredTrainingSamples == 4000 and
+            .liveBrainIntegration.canCreateSignal == false and .liveBrainIntegration.canPlaceOrders == false and
             (.status.status | type == "string") and .status.status != "TRAINING_ERROR" and
             .status.modelSchema == "v2-brain-features-6" and
             .status.maximumTrainingSamples == 4000 and
-            .historicalBackfill.targetLabels == 4000 and
+            .historicalBackfill.targetLabels == 4000 and .historicalBackfill.status != "NOT_STARTED" and
+            .historicalBackfill.status != "HISTORY_EXHAUSTED" and
+            (.historicalBackfill.status == "COMPLETE" or
+              ((now * 1000) - (((.historicalBackfill.updatedAt // .historicalBackfill.startedAt) | fromdateiso8601) * 1000)) < 900000) and
+            (.historicalError == null or ((now * 1000) - ((.historicalError.at | fromdateiso8601) * 1000)) < 600000) and
             (.scanDiagnostics.errors | type == "array") and
             (.historicalBackfill.status | type == "string") and
             (.ledger.scanErrors >= 0) and
