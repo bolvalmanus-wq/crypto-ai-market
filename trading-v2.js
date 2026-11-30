@@ -189,7 +189,8 @@ function strategyScores(x, regime, ti={}) {
     breakout:{direction:breakout,score:breakout?(squeeze?88:82):0,evidence:[squeeze?"ATR compression then confirmed Donchian expansion":"Close beyond previous 20-candle Donchian level","Relative volume confirmation"]},
     range:{direction:rangeScore,score:rangeScore?78:0,evidence:["Sideways regime","Support/resistance proximity","VWAP stretch and confirmed candle rejection"]},
     reversal:{direction:reversal,score:reversalScore,evidence:["Confirmed liquidity sweep","CHoCH or independent candle rejection",availability.tradeDelta?"Real taker-flow confirmation":"No real trade-delta feed; OHLCV proxy only",fundingCrowdedLong||fundingCrowdedShort?"Crowded derivatives positioning":"Funding/positioning not extreme"]},
-    momentum:{direction:momentum,score:momentum?84:0,evidence:["ADX >= 25","EMA slope + Supertrend + Ichimoku","RSI/VWAP continuation",availability.tradeDelta?"Real taker-flow agrees":"Trade delta unavailable; not fabricated"]}
+    momentum:{direction:momentum,score:momentum?84:0,evidence:["ADX >= 25","EMA slope + Supertrend + Ichimoku","RSI/VWAP continuation",availability.tradeDelta?"Real taker-flow agrees":"Trade delta unavailable; not fabricated"]},
+    candlePressure
   };
 }
 function featureRow(x,traderIntelligence=null){
