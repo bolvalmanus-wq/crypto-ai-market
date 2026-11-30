@@ -262,10 +262,10 @@ function evaluateV2({symbol,timeframe,data,market,now=Date.now(),accountEquity=n
     scoreBreakdown:scoreParts,
     spreadPct,
     frames:{
-      "4h":featureRow(s4,extractTraderIntelligence(four,data?.derivatives,market)),
-      "1h":featureRow(s1,extractTraderIntelligence(one,data?.derivatives,market)),
-      "30m":featureRow(s30,extractTraderIntelligence(thirty,data?.derivatives,market)),
-      entry:featureRow(se,extractTraderIntelligence(entry,data?.derivatives,market))
+      "4h":featureRow(s4,intelligence["4h"]),
+      "1h":featureRow(s1,intelligence["1h"]),
+      "30m":featureRow(s30,intelligence["30m"]),
+      entry:featureRow(se,intelligence.entry)
     }
   };
   const aiCouncil=runAICouncil(featureSnapshot);
