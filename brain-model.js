@@ -31,7 +31,7 @@ export function brainFeatures(record){
     snap.regime==="STRONG_BEARISH"?1:0,
     snap.regime==="SIDEWAYS"?1:0,
     snap.regime==="MIXED"?1:0,
-    Number.isFinite(Number(snap.spreadPct))?1:0,
+    snap.spreadPct!==null&&snap.spreadPct!==undefined&&Number.isFinite(Number(snap.spreadPct))?1:0,
     clamp(num(snap.spreadPct)*10,0,5)
   ];
   for(const tf of ["4h","1h","30m","entry"]){
