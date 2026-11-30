@@ -665,11 +665,7 @@ function card(symbol,data){
    const interval={"30m":1800000,"1h":3600000,"4h":14400000}[tf];
    const candles=tf==="4h"?buildFourHourCandles(data.candles["1h"]):data.candles[tf];
    const a=analyse(candles,price,interval*1.5,interval,data.derivatives,tf);
-   const score=Number.isFinite(a.score)?a.score:null;
-   const longScore=score===null?null:Math.round((score+1)*50);
-   const shortScore=score===null?null:100-longScore;
-   html+='<div class="timeframe-panel" id="tf-panel-'+symbol+'-'+tf+'" '+(tf!=="30m"?'hidden':'')+'><div class="tf-summary"><div><span class="tf-kicker">MARKET SENTIMENT</span><div class="tf-label-large">'+labels[tf]+'</div></div><div class="countdown-box"><span class="countdown-caption">পরবর্তী বিশ্লেষণ</span><strong class="countdown-time" id="countdown-'+symbol+'-'+tf+'">--:--</strong></div></div><div class="countdown-track"><span id="countdown-bar-'+symbol+'-'+tf+'"></span></div><div class="sentiment-title">ইন্ডিকেটর শক্তির স্কোর · সম্ভাবনার শতাংশ নয়</div><div class="choices"><div class="choice long-card">LONG<small>'+(longScore===null?"—":longScore+"%")+'</small></div><div class="choice short-card">SHORT<small>'+(shortScore===null?"—":shortScore+"%")+'</small></div></div><div class="trade-action wait-on" id="decision-'+symbol+'-'+tf+'">ইন্ডিকেটর সিদ্ধান্তের অপেক্ষা</div><div class="ai-box" id="ai-'+symbol+'-'+tf+'"><div class="ai-head"><span>✦ উন্নত ইন্ডিকেটর ইঞ্জিন</span><span>বিশ্লেষণ লোড হচ্ছে…</span></div><div>ইন্ডিকেটরভিত্তিক সিদ্ধান্ত এখনো পাওয়া যায়নি</div></div><button type="button" class="retry-ai" id="retry-'+symbol+'-'+tf+'" onclick="retryAi(&quot;'+symbol+'&quot;,&quot;'+tf+'&quot;)">আবার বিশ্লেষণ</button></div>';
-   saveSignal(symbol,tf,a.signal,price,a.reason);
+       html+='<div class="timeframe-panel" id="tf-panel-'+symbol+'-'+tf+'" '+(tf!=="30m"?'hidden':'')+'><div class="tf-summary"><div><span class="tf-kicker">MARKET SENTIMENT</span><div class="tf-label-large">'+labels[tf]+'</div></div><div class="countdown-box"><span class="countdown-caption">পরবর্তী বিশ্লেষণ</span><strong class="countdown-time" id="countdown-'+symbol+'-'+tf+'">--:--</strong></div></div><div class="countdown-track"><span id="countdown-bar-'+symbol+'-'+tf+'"></span></div><div class="sentiment-title">সার্ভার ইন্ডিকেটর শক্তির স্কোর · সম্ভাবনার শতাংশ নয়</div><div class="choices"><div class="choice long-card">LONG<small id="score-long-'+symbol+'-'+tf+'">—</small></div><div class="choice short-card">SHORT<small id="score-short-'+symbol+'-'+tf+'">—</small></div></div><div class="trade-action wait-on" id="decision-'+symbol+'-'+tf+'">ইন্ডিকেটর সিদ্ধান্তের অপেক্ষা</div><div class="ai-box" id="ai-'+symbol+'-'+tf+'"><div class="ai-head"><span>✦ উন্নত ইন্ডিকেটর ইঞ্জিন</span><span>বিশ্লেষণ লোড হচ্ছে…</span></div><div>ইন্ডিকেটরভিত্তিক সিদ্ধান্ত এখনো পাওয়া যায়নি</div></div><button type="button" class="retry-ai" id="retry-'+symbol+'-'+tf+'" onclick="retryAi(&quot;'+symbol+'&quot;,&quot;'+tf+'&quot;)">আবার বিশ্লেষণ</button></div>';
   }
   html+='</div>';
  }
@@ -704,6 +700,19 @@ function showAi(symbol,tf,result){
  const dir=a.direction==="UPWARD"?"ঊর্ধ্বমুখী":a.direction==="DOWNWARD"?"নিম্নমুখী":"সমতল";
  const model=safeText(result.provider||"ইন্ডিকেটর ইঞ্জিন");
  const ti=debate.technicalIndicators||{};
+ // Use the Worker-side advanced score, not a separate browser-only calculation.
+ const serverScore=Number(ti.technicalScore);
+ const scoreLong=document.getElementById("score-long-"+symbol+"-"+tf);
+ const scoreShort=document.getElementById("score-short-"+symbol+"-"+tf);
+ if(Number.isFinite(serverScore)){
+  const longPct=Math.max(0,Math.min(100,Math.round((serverScore+1)*50)));
+  if(scoreLong)scoreLong.textContent=longPct+"%";
+  if(scoreShort)scoreShort.textContent=(100-longPct)+"%";
+ }else{
+  if(scoreLong)scoreLong.textContent="—";
+  if(scoreShort)scoreShort.textContent="—";
+ }
+
  const indicatorSummary=Number.isFinite(Number(ti.rsi))
   ? '<div class="ai-risk">ইন্ডিকেটর: RSI '+Number(ti.rsi).toFixed(1)+' · EMA9/EMA21 '+(Number(ti.ema9)>=Number(ti.ema21)?"ঊর্ধ্বমুখী":"নিম্নমুখী")+' · StochRSI '+safeText(ti.stochRsi)+' · MACD '+safeText(ti.macdHistogram)+' · ADX '+safeText(ti.adx)+' · BB '+safeText(ti.bollingerPosition)+' · RV '+safeText(ti.relativeVolume)+'x · VWAP '+safeText(ti.vwap)+' · ROC3/9 '+safeText(ti.roc3)+'/'+safeText(ti.roc9)+' · Donchian '+safeText(ti.donchianBias)+' · Price Action '+safeText(ti.priceActionBias)+' · স্কোর '+Number(ti.technicalScore).toFixed(2)+' · সংকেত '+safeText(ti.technicalSignal)+' · Advanced '+Number(ti.advancedScore||0).toFixed(2)+' · Ichimoku '+safeText(ti.advancedComponents?.ichimoku)+' · VWAP '+safeText(ti.advancedComponents?.vwap)+' · Volume Profile '+safeText(ti.advancedComponents?.volumeProfile)+' · Fibonacci '+safeText(ti.advancedComponents?.fibonacci)+' · SAR '+safeText(ti.advancedComponents?.parabolicSar)+' · Supertrend '+safeText(ti.advancedComponents?.supertrend)+' · OBV '+safeText(ti.advancedComponents?.obv)+' · MFI '+safeText(ti.advancedComponents?.mfi)+' · Choppiness '+safeText(ti.advancedComponents?.choppiness)+'</div>'
   : '';
