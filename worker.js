@@ -1216,12 +1216,37 @@ async function runOne(env, symbol, tf, options = {}) {
       const existingDecision = await env.ANALYSIS_KV.get("decision:" + decisionId, "json");
       if (!existingDecision) {
         await env.ANALYSIS_KV.put("decision:" + decisionId, JSON.stringify(decisionRecord), {expirationTtl:60*60*24*11,metadata:{id:decisionRecord.id,symbol:decisionRecord.symbol,timeframe:decisionRecord.timeframe,decision:decisionRecord.decision,decidedAt:decisionRecord.decidedAt,outcome:decisionRecord.outcome}});
-        try{await env.ANALYSIS_KV.delete("observations:cache:v1");}catch(cacheError){console.error("Observation cache invalidation failed",String(cacheError));}
+        try{await env.ANALYSIS_KV.delete("observations:cache:v2");}catch(cacheError){console.error("Observation cache invalidation failed",String(cacheError));}
       }
     }catch(error){
       result.storageWarnings=[...(result.storageWarnings||[]),"Legacy decision ledger unavailable"];
       console.error("Legacy decision ledger write failed",{decisionId,error:String(error)});
     }
+  }
+  // Durable observation archive: store every completed analysis (LONG/SHORT/WAIT)
+  // under a date-partitioned key. This avoids losing WAIT decisions and avoids
+  // scanning one ever-growing global prefix. Retain 45 days for recovery/review.
+  try{
+    const archiveDate=new Date(Date.parse(result.generatedAt)+3*3600000).toISOString().slice(0,10);
+    const archiveKey="observation:"+archiveDate+":"+decisionId;
+    const archiveRecord={
+      id:decisionId,symbol,timeframe:tf,decision:analysis.decision,
+      confidenceScore:Number(result.analysis.confidenceScore)||0,
+      entryPrice:Number(market.ticker.last)||Number(market.ticker.lastPrice)||null,
+      decidedAt:result.generatedAt,candleCloseTime:result.candleCloseTime,
+      durationMinutes:Number(result.analysis.durationMinutes)||({"30m":30,"1h":60,"4h":240}[tf]||30),
+      reason:String(result.analysis.reason||"").slice(0,500),
+      outcome:"PENDING",archiveVersion:1
+    };
+    const prior=await env.ANALYSIS_KV.get(archiveKey);
+    if(!prior)await env.ANALYSIS_KV.put(archiveKey,JSON.stringify(archiveRecord),{
+      expirationTtl:60*60*24*45,
+      metadata:{id:decisionId,symbol,timeframe:tf,decision:analysis.decision,decidedAt:result.generatedAt,outcome:"PENDING"}
+    });
+    try{await env.ANALYSIS_KV.delete("observations:cache:v2");}catch(_){}
+  }catch(error){
+    result.storageWarnings=[...(result.storageWarnings||[]),"Observation archive write failed"];
+    console.error("Observation archive write failed",{decisionId,error:String(error)});
   }
   // Record every V2 evaluation, including NO TRADE, so we can distinguish
   // "scheduler is not running" from "strategies have not produced candidates".
@@ -1759,11 +1784,11 @@ export default {
     if (url.pathname === "/observations" && request.method === "GET") {
       try {
         if (!env.ANALYSIS_KV) return Response.json({error:"ANALYSIS_KV binding is missing"},{status:503});
-        const days=Math.max(1,Math.min(5,Number(url.searchParams.get("days"))||5));
+        const days=Math.max(1,Math.min(30,Number(url.searchParams.get("days"))||30));
         // Reuse a short-lived KV cache so the dashboard does not consume KV list quota
         // on every one-minute browser refresh.
-        const cached=await env.ANALYSIS_KV.get("observations:cache:v1","json");
-        if(cached&&cached.days===days&&Number.isFinite(Date.parse(cached.generatedAt))&&Date.now()-Date.parse(cached.generatedAt)<900000) {
+        const cached=await env.ANALYSIS_KV.get("observations:cache:v2","json");
+        if(cached&&cached.days===days&&Number.isFinite(Date.parse(cached.generatedAt))&&Date.now()-Date.parse(cached.generatedAt)<300000) {
           return Response.json(cached,{headers:{"Cache-Control":"no-store","X-Observations-Cache":"HIT"}});
         }
         const now=Date.now(), mskNow=new Date(now+3*3600000);
@@ -1788,7 +1813,7 @@ export default {
               catch(error){console.error("Observation record read failed",{key:item.name,error:String(error)});return null;}
             }));
             for(const r of values) {
-              if(!r||!["LONG","SHORT"].includes(r.decision))continue;
+              if(!r||!["LONG","SHORT"].includes(r.decision)||archiveIds.has(r.id))continue;
               const at=Date.parse(r.decidedAt||"");
               if(Number.isFinite(at)&&at>=since&&at<=now)records.push(r);
             }
@@ -1801,7 +1826,7 @@ export default {
         const summary=list=>{
           const done=list.filter(r=>["CORRECT","WRONG"].includes(r.outcome));
           return {
-            total:list.length,long:list.filter(r=>r.decision==="LONG").length,short:list.filter(r=>r.decision==="SHORT").length,
+            total:list.length,long:list.filter(r=>r.decision==="LONG").length,short:list.filter(r=>r.decision==="SHORT").length,wait:list.filter(r=>r.decision==="WAIT"||r.decision==="NO TRADE").length,
             btcLong:list.filter(r=>r.symbol==="BTC"&&r.decision==="LONG").length,
             btcShort:list.filter(r=>r.symbol==="BTC"&&r.decision==="SHORT").length,
             solLong:list.filter(r=>r.symbol==="SOL"&&r.decision==="LONG").length,
@@ -1819,7 +1844,7 @@ export default {
           const list=records.filter(r=>new Date(Date.parse(r.decidedAt)+3*3600000).toISOString().slice(0,10)===key);
           const done=list.filter(r=>["CORRECT","WRONG"].includes(r.outcome));
           return {
-            date:key,total:list.length,long:list.filter(r=>r.decision==="LONG").length,short:list.filter(r=>r.decision==="SHORT").length,
+            date:key,total:list.length,long:list.filter(r=>r.decision==="LONG").length,short:list.filter(r=>r.decision==="SHORT").length,wait:list.filter(r=>r.decision==="WAIT"||r.decision==="NO TRADE").length,
             correct:done.filter(r=>r.outcome==="CORRECT").length,wrong:done.filter(r=>r.outcome==="WRONG").length,
             neutral:list.filter(r=>r.outcome==="NEUTRAL").length,unverified:list.filter(r=>r.outcome==="UNVERIFIED").length,
             pending:list.filter(r=>!["CORRECT","WRONG","NEUTRAL","UNVERIFIED"].includes(r.outcome)||r.outcome==="PENDING").length,
@@ -1827,13 +1852,13 @@ export default {
             records:list.map(r=>({id:r.id,symbol:r.symbol,timeframe:r.timeframe,decision:r.decision,decidedAt:r.decidedAt,entryPrice:r.entryPrice,outcome:r.outcome,pnlPct:r.pnlPct??null,confidenceScore:r.confidenceScore,durationMinutes:r.durationMinutes,exitPrice:r.exitPrice??null}))
           };
         });
-        const project=r=>({id:r.id,symbol:r.symbol,timeframe:r.timeframe,decision:r.decision,decidedAt:r.decidedAt,entryPrice:r.entryPrice,exitPrice:r.exitPrice??null,outcome:r.outcome,pnlPct:r.pnlPct??null,confidenceScore:r.confidenceScore,durationMinutes:r.durationMinutes});
+        const project=r=>({id:r.id,symbol:r.symbol,timeframe:r.timeframe,decision:r.decision,decidedAt:r.decidedAt,entryPrice:r.entryPrice,exitPrice:r.exitPrice??null,outcome:r.outcome,pnlPct:r.pnlPct??null,confidenceScore:r.confidenceScore,durationMinutes:r.durationMinutes,reason:r.reason??null});
         const payload={
-          days,generatedAt:new Date().toISOString(),timezone:"Europe/Moscow",
+          days,generatedAt:new Date().toISOString(),timezone:"Europe/Moscow",retentionDays:45,
           summary:summary(records),summary24h:summary(last24h),daily,
           records24h:last24h.map(project),records:records.map(project)
         };
-        try{await env.ANALYSIS_KV.put("observations:cache:v1",JSON.stringify(payload),{expirationTtl:960});}
+        try{await env.ANALYSIS_KV.put("observations:cache:v2",JSON.stringify(payload),{expirationTtl:300});}
         catch(cacheError){console.error("Observations cache write failed",String(cacheError));}
         return Response.json(payload,{headers:{"Cache-Control":"no-store","X-Observations-Cache":"MISS"}});
       } catch(error) {
