@@ -1867,6 +1867,57 @@ export default {
             console.error("Legacy daily observation migration failed",{date,error:String(migrationError)});
           }
         }
+        // One-time recovery from the authoritative LONG/SHORT decision ledger.
+        // Earlier versions wrote decisions: records before the daily shard writer
+        // existed, so migrating only observation:<date>:* misses those signals.
+        const ledgerMigrationKey="observations:decision-ledger-migrated:v1:"+date;
+        if(!(await env.ANALYSIS_KV.get(ledgerMigrationKey))){
+          let ledgerCursor,ledgerComplete=false;
+          const recoveredByShard=new Map();
+          do{
+            const page=await env.ANALYSIS_KV.list({prefix:"decision:",limit:1000,...(ledgerCursor?{cursor:ledgerCursor}:{})});
+            const keys=page.keys||[];
+            for(let offset=0;offset<keys.length;offset+=50){
+              const batch=await Promise.all(keys.slice(offset,offset+50).map(async item=>{
+                const metaDate=item.metadata?.decidedAt;
+                if(metaDate){
+                  const ms=Date.parse(metaDate);
+                  if(!Number.isFinite(ms)||new Date(ms+3*3600000).toISOString().slice(0,10)!==date)return null;
+                }
+                try{return await env.ANALYSIS_KV.get(item.name,"json");}
+                catch(error){console.error("Decision ledger backfill read failed",{key:item.name,error:String(error)});throw error;}
+              }));
+              for(const row of batch){
+                if(!row||!["LONG","SHORT"].includes(row.decision)||!["BTC","SOL"].includes(row.symbol)||!["30m","1h","4h"].includes(row.timeframe)||!row.id||!row.decidedAt)continue;
+                if(new Date(Date.parse(row.decidedAt)+3*3600000).toISOString().slice(0,10)!==date)continue;
+                const key="observation:day:v2:"+date+":"+row.symbol+":"+row.timeframe;
+                if(!recoveredByShard.has(key))recoveredByShard.set(key,[]);
+                recoveredByShard.get(key).push(row);
+              }
+            }
+            ledgerComplete=page.list_complete===true;
+            ledgerCursor=ledgerComplete?undefined:page.cursor;
+          }while(ledgerCursor);
+          for(let i=0;i<shardSpecs.length;i++){
+            const spec=shardSpecs[i],legacy=recoveredByShard.get(spec.key)||[];
+            if(!legacy.length)continue;
+            const current=shards[i]&&Array.isArray(shards[i].records)?shards[i].records:[];
+            const merged=new Map(current.filter(row=>row&&row.id).map(row=>[row.id,row]));
+            for(const row of legacy){
+              const prior=merged.get(row.id)||{};
+              merged.set(row.id,{...prior,...row,id:row.id,symbol:spec.symbol,timeframe:spec.timeframe,reason:prior.reason||row.reason||null});
+            }
+            const mergedRecords=[...merged.values()].sort((a,b)=>Date.parse(a.decidedAt)-Date.parse(b.decidedAt));
+            const shard={date,symbol:spec.symbol,timeframe:spec.timeframe,records:mergedRecords};
+            await env.ANALYSIS_KV.put(spec.key,JSON.stringify(shard),{expirationTtl:60*60*24*45});
+            shards[i]=shard;
+          }
+          await env.ANALYSIS_KV.put(ledgerMigrationKey,JSON.stringify({
+            date,migratedAt:new Date().toISOString(),
+            recovered:Object.values(Object.fromEntries([...recoveredByShard].map(([key,rows])=>[key,rows.length]))).reduce((a,b)=>a+b,0),
+            source:"decision:"
+          }),{expirationTtl:60*60*24*45});
+        }
         const records=[];
         for(let i=0;i<shards.length;i++){
           const shard=shards[i];
