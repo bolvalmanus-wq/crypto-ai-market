@@ -1,0 +1,43 @@
+name: OpenAI automatic repair agent
+on:
+  workflow_run:
+    workflows: ["Production uptime watchdog"]
+    types: [completed]
+    branches: [main]
+permissions:
+  actions: read
+  contents: write
+  pull-requests: write
+  issues: write
+concurrency:
+  group: ai-repair-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+jobs:
+  diagnose-and-propose-repair:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout current production branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Collect failed watchdog logs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --log > /tmp/watchdog.log
+      - name: Run OpenAI diagnosis and guarded repair
+        id: repair
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_EMAIL_FROM: ${{ vars.ALERT_EMAIL_FROM }}
+        run: node scripts/ai-auto-repair.mjs /tmp/watchdog.log
