@@ -1430,7 +1430,7 @@ async function buildDailyBrainReview(env, generatedAt = new Date()){
 async function trainV2Brain(env){
   if(!env.ANALYSIS_KV)return;
   const keys=[];
-  for(const prefix of ["v2paper:","v2history:v5:"]){
+  for(const prefix of ["v2paper:","v2history:v5:","v2history:v6:"]){
     let cursor;
     do{
       const page=await env.ANALYSIS_KV.list({prefix,limit:1000,...(cursor?{cursor}:{})});
@@ -1439,29 +1439,38 @@ async function trainV2Brain(env){
     }while(cursor);
   }
   keys.sort((a,b)=>(Date.parse(b.metadata?.decidedAt||"")||0)-(Date.parse(a.metadata?.decidedAt||"")||0));
-  const selected=keys.slice(0,4000),records=[];
-  for(let offset=0;offset<selected.length;offset+=50){
-    const batch=await Promise.all(selected.slice(offset,offset+50).map(async item=>{
-      try{return await env.ANALYSIS_KV.get(item.name,"json");}
-      catch(error){console.warn("Brain training record read failed",item.name,String(error));return null;}
+  // Fetch verified outcomes, not merely the newest 4,000 raw keys (which may
+  // contain neutral/unmatured records). The model itself de-duplicates candles
+  // and caps the final chronological training set at 4,000.
+  const records=[],eligibleKeys=[];
+  for(let offset=0;offset<keys.length&&records.length<8000;offset+=50){
+    const batch=await Promise.all(keys.slice(offset,offset+50).map(async item=>{
+      try{return {item,record:await env.ANALYSIS_KV.get(item.name,"json")};}
+      catch(error){console.warn("Brain training record read failed",item.name,String(error));return {item,record:null};}
     }));
-    records.push(...batch.filter(Boolean));
+    for(const entry of batch){
+      if(["CORRECT","WRONG"].includes(entry.record?.outcome)){
+        records.push(entry.record);
+        eligibleKeys.push(entry.item);
+      }
+    }
   }
   const trained=trainBrainModel(records,Date.now());
   const previous=await env.ANALYSIS_KV.get("brain:model:v1","json");
-  const previousCompatible=previous?.schema==="v2-brain-features-5";
-  if(previous&&!previousCompatible&&!trained.model)await env.ANALYSIS_KV.delete("brain:model:v1");
-  const historicalRecords=selected.filter(x=>String(x.name).startsWith("v2history:v5:")).length;
-  const status={...trained.status,modelSchema:"v2-brain-features-5",historicalRecords,
+  const previousCompatible=previous?.schema==="v2-brain-features-6";
+  const historicalRecords=eligibleKeys.filter(x=>String(x.name).startsWith("v2history:v5:")||String(x.name).startsWith("v2history:v6:")).length;
+  const status={...trained.status,modelSchema:"v2-brain-features-6",historicalRecords,
+    historicalV6Records:eligibleKeys.filter(x=>String(x.name).startsWith("v2history:v6:")).length,
+    livePaperRecords:eligibleKeys.filter(x=>String(x.name).startsWith("v2paper:")).length,
+    eligibleVerifiedRecords:records.length,
     activeModelAvailable:!!(trained.model||previousCompatible),
     activeModelTrainedAt:trained.model?.trainedAt||(previousCompatible?previous.trainedAt:null),
-    recordsScanned:selected.length};
+    recordsScanned:eligibleKeys.length};
   if(trained.model)await env.ANALYSIS_KV.put("brain:model:v1",JSON.stringify(trained.model),{expirationTtl:60*60*24*60});
   await env.ANALYSIS_KV.put("brain:status:v1",JSON.stringify(status),{expirationTtl:60*60*24*60});
   console.log("V2 shadow brain training",status);
   return status;
 }
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -1808,7 +1817,7 @@ export default {
         ]);
       }catch(_){}
       // Re-train immediately when the feature schema changes, then refresh every six hours.
-      const brainSchemaMismatch=!!brainModel&&brainModel.schema!=="v2-brain-features-5";
+      const brainSchemaMismatch=!!brainModel&&brainModel.schema!=="v2-brain-features-6";
       if(!brainStatus||brainSchemaMismatch||scheduledDate.getUTCHours()%6===0){
         try{await trainV2Brain(env);}
         catch(error){console.error("V2 shadow brain training failed",String(error));}
