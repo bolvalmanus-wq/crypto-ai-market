@@ -39,3 +39,12 @@ test("brain refuses to train on one-sided SHORT/LONG-only history",()=>{
  assert.equal(result.status.shortCandidates,0);
  assert.equal(result.model,null);
 });
+
+test("brain distinguishes missing historical spread from a measured spread",()=>{
+ const record=sample(999,1);
+ const measured=brainFeatures(record);
+ record.featureSnapshot.spreadPct=null;
+ const missing=brainFeatures(record);
+ assert.equal(measured[12],1);
+ assert.equal(missing[12],0);
+});
