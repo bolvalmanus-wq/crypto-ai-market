@@ -1223,9 +1223,8 @@ async function runOne(env, symbol, tf, options = {}) {
       console.error("Legacy decision ledger write failed",{decisionId,error:String(error)});
     }
   }
-  // Durable observation archive: store every completed analysis (LONG/SHORT/WAIT)
-  // under a date-partitioned key. This avoids losing WAIT decisions and avoids
-  // scanning one ever-growing global prefix. Retain 45 days for recovery/review.
+  // Durable observation archive: store only actionable LONG/SHORT decisions
+  // under date-partitioned keys. Retain 45 days for recovery and review.
   if(["LONG","SHORT"].includes(analysis.decision))try{
     const archiveDate=new Date(Date.parse(result.generatedAt)+3*3600000).toISOString().slice(0,10);
     const archiveKey="observation:"+archiveDate+":"+decisionId;
