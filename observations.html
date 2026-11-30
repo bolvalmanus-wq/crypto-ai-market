@@ -38,7 +38,7 @@ function time(v){return new Date(v).toLocaleString("bn-BD",{timeZone:"Europe/Mos
 function statusFor(outcome){return ({CORRECT:["সঠিক","correct"],WRONG:["ভুল","wrong"],PENDING:["অপেক্ষমাণ","pending"],NEUTRAL:["নিরপেক্ষ","pending"],UNVERIFIED:["যাচাই অনির্ভরযোগ্য","pending"]})[outcome]||["অপেক্ষমাণ","pending"]}
 function recordCard(r){
  const st=statusFor(r.outcome);
- return '<article class="item"><div class="itemtop"><span class="time">'+time(r.decidedAt)+'</span><span class="coin">'+r.symbol+'</span><span class="tf">'+r.timeframe+'</span><b class="'+(r.decision==="LONG"?"long":"short")+'">'+r.decision+'</b><span class="'+st[1]+'">'+st[0]+'</span></div><div class="detail">সিদ্ধান্তের সময় USD বাজারদর: <b>$'+fmt(r.entryPrice)+'</b> · '+fmt(r.durationMinutes)+' মিনিট</div>'+(r.pnlPct!==null&&r.pnlPct!==undefined?'<div class="result">ফল পরিবর্তন: '+fmt(r.pnlPct)+'%</div>':'')+'</article>';
+ return '<article class="item"><div class="itemtop"><span class="time">'+time(r.decidedAt)+'</span><span class="coin">'+r.symbol+'</span><span class="tf">'+r.timeframe+'</span><b class="'+(r.decision==="LONG"?"long":r.decision==="SHORT"?"short":"pending")+'">'+r.decision+'</b><span class="'+st[1]+'">'+st[0]+'</span></div><div class="detail">সিদ্ধান্তের সময় USD বাজারদর: <b>$'+fmt(r.entryPrice)+'</b> · '+fmt(r.durationMinutes)+' মিনিট</div>'+(r.pnlPct!==null&&r.pnlPct!==undefined?'<div class="result">ফল পরিবর্তন: '+fmt(r.pnlPct)+'%</div>':'')+'</article>';
 }
 function render(){
  const s=data.summary30d;buttons(s);
