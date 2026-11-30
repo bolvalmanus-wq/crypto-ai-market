@@ -5,8 +5,8 @@ const BASE="https://api.bybit.com";
 const INTERVALS={"30m":{api:"30",ms:1800000},"1h":{api:"60",ms:3600000},"4h":{api:"240",ms:14400000}};
 const SYMBOLS=["BTC","ETH","SOL","XRP"];
 export const TARGET_LABELS=4000;
-const HISTORY_PAGES=4;
-const MAX_HISTORY_PAGES=12;
+const HISTORY_PAGES=8;
+const MAX_HISTORY_PAGES=16;
 const HISTORY_PAGE_SIZE=1000;
 const TICK_INTERVAL_MS=120000;
 const FRICTION_PCT=0.18;
@@ -95,7 +95,7 @@ async function fetchBars(symbol,timeframe,now,pageCount=HISTORY_PAGES){
 async function countExistingHistory(env){
   let cursor,stored=0,correct=0,wrong=0;
   do{
-    const page=await env.ANALYSIS_KV.list({prefix:"v2history:v6:",limit:1000,...(cursor?{cursor}:{})});
+    const page=await env.ANALYSIS_KV.list({prefix:"v2history:v7:",limit:1000,...(cursor?{cursor}:{})});
     for(const key of page.keys||[]){
       stored++;
       if(key.metadata?.outcome==="CORRECT")correct++;
@@ -108,11 +108,11 @@ async function countExistingHistory(env){
 async function ensureHistory(env){
   const stateKey="brain:history:state:v3";
   let state=await env.ANALYSIS_KV.get(stateKey,"json");
-  const needsExpansion=state?.schema==="bybit-v2-history-v6"&&
+  const needsExpansion=state?.schema==="bybit-v2-history-v7"&&
     (state.status==="INSUFFICIENT_VERIFIED_SAMPLES"||(state.status==="COMPLETE"&&Number(state.stored||0)<TARGET_LABELS));
-  if(state?.schema==="bybit-v2-history-v6"&&state.status!=="FETCHING"&&!needsExpansion&&
+  if(state?.schema==="bybit-v2-history-v7"&&state.status!=="FETCHING"&&!needsExpansion&&
     (state.status!=="COMPLETE"||Number(state.stored||0)>=TARGET_LABELS||state.status==="HISTORY_EXHAUSTED"))return state;
-  const wasFetching=state?.schema==="bybit-v2-history-v6"&&state.status==="FETCHING";
+  const wasFetching=state?.schema==="bybit-v2-history-v7"&&state.status==="FETCHING";
   const historyPages=wasFetching
     ?Math.min(MAX_HISTORY_PAGES,Number(state.historyPages||HISTORY_PAGES))
     :needsExpansion?Math.min(MAX_HISTORY_PAGES,Number(state.historyPages||HISTORY_PAGES)+2):HISTORY_PAGES;
@@ -123,7 +123,7 @@ async function ensureHistory(env){
   }
   const now=Date.now();
   if(!wasFetching){
-    state={schema:"bybit-v2-history-v6",status:"FETCHING",source:"Bybit public USDT linear perpetual klines",
+    state={schema:"bybit-v2-history-v7",status:"FETCHING",source:"Bybit public USDT linear perpetual klines",
       symbols:SYMBOLS,timeframes:Object.keys(INTERVALS),historyPages,targetLabels:TARGET_LABELS,
       startedAt:new Date(now).toISOString(),downloadedFrames:[],totalFrames:SYMBOLS.length*Object.keys(INTERVALS).length};
     await env.ANALYSIS_KV.put(stateKey,JSON.stringify(state),{expirationTtl:60*60*24*180});
@@ -179,14 +179,33 @@ async function ensureHistory(env){
   }
   const maxSteps=Math.max(0,...streams.filter(x=>!x.done).map(x=>x.endIndex-x.startIndex));
   const existing=await countExistingHistory(env);
-  state={schema:"bybit-v2-history-v6",status:existing.stored>=TARGET_LABELS?"COMPLETE":"COLLECTING",
+  state={schema:"bybit-v2-history-v7",status:existing.stored>=TARGET_LABELS?"COMPLETE":"COLLECTING",
     source:"Bybit public USDT linear perpetual klines",symbols:SYMBOLS,timeframes:Object.keys(INTERVALS),
     fetchedAt:new Date(now).toISOString(),startedAt:new Date(now).toISOString(),updatedAt:new Date(now).toISOString(),
-    totalTicks:maxSteps*streams.length,labelMethod:"V2 strategy snapshot at confirmed candle close; next candle high/low/close; 1.5 ATR stop, 2R target, 0.18% round-trip friction",
+    totalTicks:maxSteps*streams.length,labelMethod:"Each eligible V2 strategy candidate at confirmed candle close; next candle high/low/close; 1.5 ATR stop, 2R target, 0.18% round-trip friction",
     targetLabels:TARGET_LABELS,historyPages,stored:existing.stored,correct:existing.correct,wrong:existing.wrong,
     neutral:0,unverified:0,scanned:0,streams,downloadedFrames:jobs.map(job=>job.symbol+"/"+job.timeframe),totalFrames:jobs.length};
   await env.ANALYSIS_KV.put(stateKey,JSON.stringify(state),{expirationTtl:60*60*24*180});
   return state;
+}
+export function historicalStrategyCandidates(result){
+  const snapshot=result?.featureSnapshot;
+  if(!snapshot?.frames?.entry||!snapshot.frames["4h"]||!snapshot.frames["1h"]||!snapshot.frames["30m"])return [];
+  const strategies=result?.strategies||{};
+  const candidates=[];
+  for(const [name,value] of Object.entries(strategies)){
+    if(!["trend","breakout","range","reversal","momentum"].includes(name))continue;
+    const direction=Number(value?.direction);
+    if(![-1,1].includes(direction)||!(Number(value?.score)>0))continue;
+    const strategy=name.toUpperCase();
+    const featureSnapshot={...snapshot,selectedStrategy:strategy,candidateDirection:direction>0?"LONG":"SHORT"};
+    candidates.push({strategy,direction,featureSnapshot});
+  }
+  if(!candidates.length&&["LONG","SHORT"].includes(snapshot.candidateDirection)){
+    candidates.push({strategy:String(result.selectedStrategy||snapshot.selectedStrategy||"TREND").toUpperCase(),
+      direction:snapshot.candidateDirection==="LONG"?1:-1,featureSnapshot:snapshot});
+  }
+  return candidates;
 }
 function makeReplayData(datasets,now){
   const candles={};
@@ -239,7 +258,7 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
   // time-derived one-candle cursor needed one Cron tick per candle (often weeks
   // for a full replay). A persisted cursor makes bounded batches resumable and
   // prevents duplicate work after retries or Worker restarts.
-  const MAX_REPLAY_STEPS_PER_INVOCATION=8;
+  const MAX_REPLAY_STEPS_PER_INVOCATION=12;
   let cursor=Math.max(0,Number(state.scanned)||0);
   let processed=0,newStored=0,newCorrect=0,newWrong=0,newNeutral=0,newUnverified=0;
   while(cursor<state.totalTicks&&processed<MAX_REPLAY_STEPS_PER_INVOCATION){
@@ -261,25 +280,28 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
     const data=makeReplayData(datasets,decisionAt);
     const market={ticker:{last:bar.close}}; // Historical spread is unavailable; no synthetic bid/ask is invented.
     const result=evaluateV2({symbol:stream.symbol,timeframe:stream.timeframe,data,market,now:decisionAt+1,config:{}});
-    const snapshot=result?.featureSnapshot,decision=snapshot?.candidateDirection;
-    if(!["LONG","SHORT"].includes(decision))continue;
-    const direction=decision==="LONG"?1:-1,atr=Number(snapshot.frames?.entry?.atr);
-    const labelled=classifyHistoricalOutcome({direction,entryPrice:bar.close,atr,futureBar:future});
-    if(labelled.outcome==="NEUTRAL"){newNeutral++;continue;}
-    if(labelled.outcome==="UNVERIFIED"){newUnverified++;continue;}
-    if(!["CORRECT","WRONG"].includes(labelled.outcome))continue;
-    const id="BYBIT-HIST-V6:"+stream.symbol+":"+stream.timeframe+":"+bar.time,key="v2history:v6:"+id;
-    if(await env.ANALYSIS_KV.get(key))continue;
-    const record={id,system:"V2",paperMode:"HISTORICAL_REPLAY",historical:true,dataSource:"BYBIT_PUBLIC_LINEAR_KLINE",replaySchema:"bybit-v2-history-v6",
-      venue:"Bybit USDT perpetual",symbol:stream.symbol,timeframe:stream.timeframe,decision,outcome:labelled.outcome,
-      strategy:result.selectedStrategy,entryPrice:bar.close,exitPrice:labelled.exitPrice,pnlPct:labelled.pnlPct,
-      stopLoss:labelled.stop,takeProfit1:labelled.target,decidedAt:new Date(decisionAt).toISOString(),
-      candleCloseTime:new Date(decisionAt).toISOString(),evaluatedAt:new Date(decisionAt+cfg.ms).toISOString(),
-      labelMethod:state.labelMethod,spreadDataAvailable:false,featureSnapshot:snapshot};
-    await env.ANALYSIS_KV.put(key,JSON.stringify(record),{expirationTtl:60*60*24*180,metadata:{
-      id,symbol:record.symbol,timeframe:record.timeframe,decision,outcome:record.outcome,decidedAt:record.decidedAt,historical:true}});
-    newStored++;
-    if(labelled.outcome==="CORRECT")newCorrect++;else newWrong++;
+    const candidates=historicalStrategyCandidates(result);
+    for(const candidate of candidates){
+      const {strategy,direction,featureSnapshot}=candidate;
+      const decision=direction>0?"LONG":"SHORT",atr=Number(featureSnapshot.frames?.entry?.atr);
+      const labelled=classifyHistoricalOutcome({direction,entryPrice:bar.close,atr,futureBar:future});
+      if(labelled.outcome==="NEUTRAL"){newNeutral++;continue;}
+      if(labelled.outcome==="UNVERIFIED"){newUnverified++;continue;}
+      if(!["CORRECT","WRONG"].includes(labelled.outcome))continue;
+      const id="BYBIT-HIST-V7:"+stream.symbol+":"+stream.timeframe+":"+bar.time+":"+strategy+":"+decision;
+      const key="v2history:v7:"+id;
+      if(await env.ANALYSIS_KV.get(key))continue;
+      const record={id,system:"V2",paperMode:"HISTORICAL_REPLAY",historical:true,dataSource:"BYBIT_PUBLIC_LINEAR_KLINE",replaySchema:"bybit-v2-history-v7",
+        venue:"Bybit USDT perpetual",symbol:stream.symbol,timeframe:stream.timeframe,decision,outcome:labelled.outcome,
+        strategy,entryPrice:bar.close,exitPrice:labelled.exitPrice,pnlPct:labelled.pnlPct,
+        stopLoss:labelled.stop,takeProfit1:labelled.target,decidedAt:new Date(decisionAt).toISOString(),
+        candleCloseTime:new Date(decisionAt).toISOString(),evaluatedAt:new Date(decisionAt+cfg.ms).toISOString(),
+        labelMethod:state.labelMethod,spreadDataAvailable:false,featureSnapshot};
+      await env.ANALYSIS_KV.put(key,JSON.stringify(record),{expirationTtl:60*60*24*180,metadata:{
+        id,symbol:record.symbol,timeframe:record.timeframe,decision,outcome:record.outcome,decidedAt:record.decidedAt,historical:true}});
+      newStored++;
+      if(labelled.outcome==="CORRECT")newCorrect++;else newWrong++;
+    }
   }
 
   state.scanned=cursor;

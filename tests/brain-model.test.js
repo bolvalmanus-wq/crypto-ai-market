@@ -80,3 +80,13 @@ test("brain distinguishes all supported historical assets with one-hot identity"
  assert.deepEqual(xrpFeatures.slice(-4),[0,0,0,1]);
  assert.equal(brainFeatures({...sample(702,1),symbol:"UNKNOWN"}),null);
 });
+
+test("brain keeps distinct strategy examples from the same candle without timestamp leakage",()=>{
+ const a=sample(1000,1,1),b={...sample(1000,1,1),strategy:"BREAKOUT"};
+ const result=trainBrainModel(Array.from({length:520},(_,i)=>sample(i,i%2)).concat(a,b),Date.UTC(2026,1,1));
+ assert.equal(result.status.status,"SHADOW_MODEL_READY");
+ assert.equal(result.status.samples,522);
+ assert.equal(result.status.duplicateSamplesExcluded,0);
+ assert.ok(result.status.uniqueCandles<result.status.samples);
+ assert.ok(result.status.validationSamples>0);
+});
