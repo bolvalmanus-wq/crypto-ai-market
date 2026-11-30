@@ -1808,7 +1808,7 @@ export default {
         ]);
       }catch(_){}
       // Re-train immediately when the feature schema changes, then refresh every six hours.
-      const brainSchemaMismatch=!!brainModel&&brainModel.schema!=="v2-brain-features-3";
+      const brainSchemaMismatch=!!brainModel&&brainModel.schema!=="v2-brain-features-4";
       if(!brainStatus||brainSchemaMismatch||scheduledDate.getUTCHours()%6===0){
         try{await trainV2Brain(env);}
         catch(error){console.error("V2 shadow brain training failed",String(error));}
