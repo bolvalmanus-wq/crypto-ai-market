@@ -1412,7 +1412,7 @@ async function buildDailyBrainReview(env, generatedAt = new Date()){
     keys.push(...(page.keys||[]));cursor=page.list_complete?undefined:page.cursor;
   }while(cursor);
   keys.sort((a,b)=>(Date.parse(b.metadata?.decidedAt||"")||0)-(Date.parse(a.metadata?.decidedAt||"")||0));
-  const selected=keys.slice(0,2000),records=[];
+  const selected=keys.slice(0,5000),records=[];
   for(let offset=0;offset<selected.length;offset+=50){
     const batch=await Promise.all(selected.slice(offset,offset+50).map(async item=>{
       try{return await env.ANALYSIS_KV.get(item.name,"json");}catch(error){console.warn("Daily review record read failed",item.name,String(error));return null;}
@@ -1565,7 +1565,7 @@ export default {
         startedAt:historicalState.startedAt,totalTicks:historicalState.totalTicks,scanned:historicalState.scanned||0,
         stored:historicalState.stored||0,correct:historicalState.correct||0,wrong:historicalState.wrong||0,
         targetLabels:historicalState.targetLabels,labelMethod:historicalState.labelMethod,updatedAt:historicalState.updatedAt||null
-      }:{status:"NOT_STARTED",stored:0,targetLabels:600};
+      }:{status:"NOT_STARTED",stored:0,targetLabels:4000};
       const latestDiagnostic=await env.ANALYSIS_KV.get("brain:last-diagnostic-scan","json");
       if(!scanDiagnostics.attempted&&latestDiagnostic?.results)scanDiagnostics={attempted:false,results:latestDiagnostic.results,errors:latestDiagnostic.results.filter(x=>!x.ok),lastAttemptAt:latestDiagnostic.startedAt};
       return Response.json({status,modelAvailable:!!model,modelTrainedAt:model?.trainedAt||null,modelSamples:model?.samples||0,mode:"SHADOW_ONLY",liveDecisionImpact:false,historicalBackfill,scanDiagnostics,ledger,directionalAudit},{headers:{"Cache-Control":"no-store"}});
