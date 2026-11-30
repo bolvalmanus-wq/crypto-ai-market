@@ -1558,9 +1558,16 @@ export default {
           cursor=page.list_complete?undefined:page.cursor;
         }while(cursor);
       }catch(error){ledger.error=String(error);}
+      const historicalState=await env.ANALYSIS_KV.get("brain:history:state:v1","json");
+      const historicalBackfill=historicalState?{
+        status:historicalState.status,source:historicalState.source,fetchedAt:historicalState.fetchedAt,
+        startedAt:historicalState.startedAt,totalTicks:historicalState.totalTicks,scanned:historicalState.scanned||0,
+        stored:historicalState.stored||0,correct:historicalState.correct||0,wrong:historicalState.wrong||0,
+        targetLabels:historicalState.targetLabels,labelMethod:historicalState.labelMethod,updatedAt:historicalState.updatedAt||null
+      }:{status:"NOT_STARTED",stored:0,targetLabels:600};
       const latestDiagnostic=await env.ANALYSIS_KV.get("brain:last-diagnostic-scan","json");
       if(!scanDiagnostics.attempted&&latestDiagnostic?.results)scanDiagnostics={attempted:false,results:latestDiagnostic.results,errors:latestDiagnostic.results.filter(x=>!x.ok),lastAttemptAt:latestDiagnostic.startedAt};
-      return Response.json({status,modelAvailable:!!model,modelTrainedAt:model?.trainedAt||null,modelSamples:model?.samples||0,mode:"SHADOW_ONLY",liveDecisionImpact:false,scanDiagnostics,ledger,directionalAudit},{headers:{"Cache-Control":"no-store"}});
+      return Response.json({status,modelAvailable:!!model,modelTrainedAt:model?.trainedAt||null,modelSamples:model?.samples||0,mode:"SHADOW_ONLY",liveDecisionImpact:false,historicalBackfill,scanDiagnostics,ledger,directionalAudit},{headers:{"Cache-Control":"no-store"}});
     }
     if (request.method === "GET" && url.pathname === "/scheduler/heartbeat") {
       if (!env.ANALYSIS_KV) return Response.json({ ok:false, status:"UNAVAILABLE", error:"ANALYSIS_KV binding is missing" }, { status:503, headers:{"Cache-Control":"no-store"} });
