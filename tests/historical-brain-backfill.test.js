@@ -19,10 +19,10 @@ test("normalizes Bybit candles in chronological order and drops incomplete/inval
 test("labels LONG and SHORT using stop, target, friction and next candle",()=>{
  const longWin=classifyHistoricalOutcome({direction:1,entryPrice:100,atr:1,futureBar:{high:104,low:99,close:103}});
  assert.equal(longWin.outcome,"CORRECT");
- assert.equal(longWin.pnlPct,2.82);
+ assert.ok(Math.abs(longWin.pnlPct-2.82)<1e-9);
  const shortLoss=classifyHistoricalOutcome({direction:-1,entryPrice:100,atr:1,futureBar:{high:102,low:98,close:99}});
  assert.equal(shortLoss.outcome,"WRONG");
- assert.equal(shortLoss.pnlPct,-1.68);
+ assert.ok(Math.abs(shortLoss.pnlPct+1.68)<1e-9);
 });
 
 test("excludes ambiguous stop and target touches in the same candle",()=>{
