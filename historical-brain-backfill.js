@@ -4,9 +4,9 @@
 const BASE="https://api.bybit.com";
 const INTERVALS={"30m":{api:"30",ms:1800000},"1h":{api:"60",ms:3600000},"4h":{api:"240",ms:14400000}};
 const SYMBOLS=["BTC","SOL"];
-export const TARGET_LABELS=1200;
+export const TARGET_LABELS=4000;
 const HISTORY_PAGES=6;
-const MAX_HISTORY_PAGES=12;
+const MAX_HISTORY_PAGES=16;
 const HISTORY_PAGE_SIZE=1000;
 const TICK_INTERVAL_MS=120000;
 const FRICTION_PCT=0.18;
