@@ -15,7 +15,8 @@ const num=(x)=>Number.isFinite(Number(x))?Number(x):0;
 const sign=(x)=>x==="UP"?1:x==="DOWN"?-1:x===true?1:x===false?-1:0;
 
 export function brainFeatures(record){
-  const snap=record?.featureSnapshot;\n  if(!MODEL_SYMBOLS.includes(record?.symbol))return null;
+  const snap=record?.featureSnapshot;
+  if(!MODEL_SYMBOLS.includes(record?.symbol))return null;
   if(snap?.schema!=="v2-shadow-features-1")return null;
   // v4 is trained only on snapshots enriched with the new trader-intelligence layer.
   const requiredFrames=["4h","1h","30m","entry"];
