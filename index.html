@@ -666,6 +666,7 @@ function card(symbol,data){
    const candles=tf==="4h"?buildFourHourCandles(data.candles["1h"]):data.candles[tf];
    const a=analyse(candles,price,interval*1.5,interval,data.derivatives,tf);
        html+='<div class="timeframe-panel" id="tf-panel-'+symbol+'-'+tf+'" '+(tf!=="30m"?'hidden':'')+'><div class="tf-summary"><div><span class="tf-kicker">MARKET SENTIMENT</span><div class="tf-label-large">'+labels[tf]+'</div></div><div class="countdown-box"><span class="countdown-caption">পরবর্তী বিশ্লেষণ</span><strong class="countdown-time" id="countdown-'+symbol+'-'+tf+'">--:--</strong></div></div><div class="countdown-track"><span id="countdown-bar-'+symbol+'-'+tf+'"></span></div><div class="sentiment-title">সার্ভার ইন্ডিকেটর শক্তির স্কোর · সম্ভাবনার শতাংশ নয়</div><div class="choices"><div class="choice long-card">LONG<small id="score-long-'+symbol+'-'+tf+'">—</small></div><div class="choice short-card">SHORT<small id="score-short-'+symbol+'-'+tf+'">—</small></div></div><div class="trade-action wait-on" id="decision-'+symbol+'-'+tf+'">ইন্ডিকেটর সিদ্ধান্তের অপেক্ষা</div><div class="ai-box" id="ai-'+symbol+'-'+tf+'"><div class="ai-head"><span>✦ উন্নত ইন্ডিকেটর ইঞ্জিন</span><span>বিশ্লেষণ লোড হচ্ছে…</span></div><div>ইন্ডিকেটরভিত্তিক সিদ্ধান্ত এখনো পাওয়া যায়নি</div></div><button type="button" class="retry-ai" id="retry-'+symbol+'-'+tf+'" onclick="retryAi(&quot;'+symbol+'&quot;,&quot;'+tf+'&quot;)">আবার বিশ্লেষণ</button></div>';
+   saveSignal(symbol,tf,a.signal,price,a.reason);
   }
   html+='</div>';
  }
@@ -704,7 +705,7 @@ function showAi(symbol,tf,result){
  const serverScore=Number(ti.technicalScore);
  const scoreLong=document.getElementById("score-long-"+symbol+"-"+tf);
  const scoreShort=document.getElementById("score-short-"+symbol+"-"+tf);
- if(Number.isFinite(serverScore)){
+ if(ti.technicalScore!==null&&ti.technicalScore!==undefined&&Number.isFinite(serverScore)){
   const longPct=Math.max(0,Math.min(100,Math.round((serverScore+1)*50)));
   if(scoreLong)scoreLong.textContent=longPct+"%";
   if(scoreShort)scoreShort.textContent=(100-longPct)+"%";
