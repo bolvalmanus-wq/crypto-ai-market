@@ -1890,14 +1890,14 @@ export default {
     // Backfill a small number of historical V2 samples per tick. This is
     // isolated from live decisions and uses public Bybit linear-perpetual klines.
     try{
-      const backfill=await runHistoricalBrainBackfill(env,evaluateV2,Date.now());
+      const backfill=scheduledDate.getUTCMinutes()%2===0?await runHistoricalBrainBackfill(env,evaluateV2,Date.now()):null;
       if(backfill?.stored)console.log("Historical V2 brain backfill",{
         status:backfill.status,scanned:backfill.scanned,stored:backfill.stored,
         correct:backfill.correct,wrong:backfill.wrong,unverified:backfill.unverified
       });
       if(Number(backfill?.stored)>=400){
         const checkpoint=Number(await env.ANALYSIS_KV.get("brain:history:trained-count"))||0;
-        if(backfill.stored===400||backfill.stored>=checkpoint+100||backfill.status==="COMPLETE"){
+        if(backfill.stored===400||backfill.stored>=checkpoint+100||(backfill.status==="COMPLETE"&&checkpoint<backfill.stored)){
           await trainV2Brain(env);
           await env.ANALYSIS_KV.put("brain:history:trained-count",String(backfill.stored),{expirationTtl:60*60*24*30});
         }
