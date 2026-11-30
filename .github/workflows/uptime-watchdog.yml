@@ -53,6 +53,9 @@ jobs:
             .status.modelSchema == "v2-brain-features-6" and
             .status.maximumTrainingSamples == 4000 and
             .historicalBackfill.targetLabels == 4000 and .historicalBackfill.status != "NOT_STARTED" and
+            .historicalBackfill.status != "HISTORY_EXHAUSTED" and
+            (.historicalBackfill.status == "COMPLETE" or
+              ((now * 1000) - (((.historicalBackfill.updatedAt // .historicalBackfill.startedAt) | fromdateiso8601) * 1000)) < 900000) and
             (.historicalError == null or ((now * 1000) - ((.historicalError.at | fromdateiso8601) * 1000)) < 600000) and
             (.scanDiagnostics.errors | type == "array") and
             (.historicalBackfill.status | type == "string") and
