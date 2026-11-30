@@ -73,7 +73,7 @@ async function ensureHistory(env){
       streams.push({symbol,timeframe,startIndex:Math.max(0,startIndex),endIndex:bars.length-1,done:startIndex<0||startIndex>=bars.length-1});
     }
   }
-  const maxSteps=Math.max(0,...streams.map(x=>x.endIndex-x.startIndex));
+  const maxSteps=Math.max(0,...streams.filter(x=>!x.done).map(x=>x.endIndex-x.startIndex));
   state={schema:"bybit-v2-history-v1",status:"COLLECTING",source:"Bybit public USDT linear perpetual klines",fetchedAt:new Date(now).toISOString(),startedAt:new Date(Math.ceil(now/TICK_INTERVAL_MS)*TICK_INTERVAL_MS).toISOString(),totalTicks:maxSteps*streams.length,
     labelMethod:"V2 strategy snapshot at confirmed candle close; next candle high/low/close; 1.5 ATR stop, 2R target, 0.18% round-trip friction",
     targetLabels:TARGET_LABELS,stored:0,correct:0,wrong:0,neutral:0,unverified:0,scanned:0,streams};
@@ -112,6 +112,7 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
   const streamIndex=tickIndex%state.streams.length;
   const stepIndex=Math.floor(tickIndex/state.streams.length);
   const stream=state.streams[streamIndex];
+  if(stream.done)return state;
   const cfg=INTERVALS[stream.timeframe],barsData=await env.ANALYSIS_KV.get("brain:history:data:"+stream.symbol+":"+stream.timeframe,"json");
   if(barsData?.schema!=="bybit-linear-klines-v1"||!Array.isArray(barsData.bars))throw new Error("Historical cache missing: "+stream.symbol+" "+stream.timeframe);
   const barIndex=stream.startIndex+stepIndex;
