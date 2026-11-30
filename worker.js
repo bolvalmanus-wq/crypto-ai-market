@@ -1153,7 +1153,7 @@ async function runOne(env, symbol, tf, options = {}) {
       const existingDecision = await env.ANALYSIS_KV.get("decision:" + decisionId, "json");
       if (!existingDecision) {
         await env.ANALYSIS_KV.put("decision:" + decisionId, JSON.stringify(decisionRecord), {expirationTtl:60*60*24*11,metadata:{id:decisionRecord.id,symbol:decisionRecord.symbol,timeframe:decisionRecord.timeframe,decision:decisionRecord.decision,decidedAt:decisionRecord.decidedAt,outcome:decisionRecord.outcome}});
-        try{await env.ANALYSIS_KV.delete("observations:cache:v1");}catch(cacheError){console.error("Observation cache invalidation failed",String(cacheError));}
+        try{await env.ANALYSIS_KV.delete("observations:cache:v2");}catch(cacheError){console.error("Observation cache invalidation failed",String(cacheError));}
       }
     }catch(error){
       result.storageWarnings=[...(result.storageWarnings||[]),"Legacy decision ledger unavailable"];
@@ -1400,7 +1400,7 @@ async function evaluateMaturedDecisions(env) {
     }
     try{
       await env.ANALYSIS_KV.put(item.key,JSON.stringify(r),{expirationTtl:60*60*24*11,metadata:{id:r.id,symbol:r.symbol,timeframe:r.timeframe,decision:r.decision,decidedAt:r.decidedAt,outcome:r.outcome}});
-      try{await env.ANALYSIS_KV.delete("observations:cache:v1");}catch(cacheError){console.error("Observation cache invalidation failed",String(cacheError));}
+      try{await env.ANALYSIS_KV.delete("observations:cache:v2");}catch(cacheError){console.error("Observation cache invalidation failed",String(cacheError));}
     }catch(error){
       console.error("Matured decision ledger update failed",{key:item.key,error:String(error)});
     }
@@ -1678,7 +1678,7 @@ export default {
         // Reuse a short-lived KV cache so the dashboard does not consume KV list quota
         // on every one-minute browser refresh.
         const cached=await env.ANALYSIS_KV.get("observations:cache:v2","json");
-        if(cached&&cached.days===days&&Number.isFinite(Date.parse(cached.generatedAt))&&Date.now()-Date.parse(cached.generatedAt)<300000) {
+        if(cached&&cached.days===days&&Number.isFinite(Date.parse(cached.generatedAt))&&Date.now()-Date.parse(cached.generatedAt)<55000) {
           return Response.json(cached,{headers:{"Cache-Control":"no-store","X-Observations-Cache":"HIT"}});
         }
         const now=Date.now(), mskNow=new Date(now+3*3600000);
