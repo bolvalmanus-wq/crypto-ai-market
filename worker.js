@@ -514,13 +514,35 @@ function calculateAgentIndicatorSets(market){
   const rsiWindow=rsiSeries.slice(-14).filter(Number.isFinite);
   const stochRsi=rsiWindow.length&&Math.max(...rsiWindow)!==Math.min(...rsiWindow)?(rsiNow-Math.min(...rsiWindow))/(Math.max(...rsiWindow)-Math.min(...rsiWindow))*100:50;
   const pivot=(range.high+range.low+Number(last.close||p))/3;
+  // Leading-pressure layer: EMA slope, RSI slope, MACD-histogram acceleration,
+  // Chaikin money flow and 3-bar ROC. Warning evidence only, never a standalone entry.
+  const ema20Series=closes.map((_,i)=>ema(closes.slice(0,i+1),20));
+  const emaSlopePct=pct(ema20Series.at(-1),ema20Series[Math.max(0,ema20Series.length-4)]);
+  const rsiSeriesAll=closes.map((_,i)=>i>=14?rsi(closes.slice(0,i+1),14):NaN);
+  const rsiSlope=Number.isFinite(rsiSeriesAll.at(-1))&&Number.isFinite(rsiSeriesAll.at(-4))?rsiSeriesAll.at(-1)-rsiSeriesAll.at(-4):0;
+  const macdLine=closes.map((_,i)=>ema(closes.slice(0,i+1),12)-ema(closes.slice(0,i+1),26));
+  const macdHist=macdLine.map((_,i)=>macdLine[i]-ema(macdLine.slice(0,i+1),9));
+  const macdAcceleration=macdHist.length>=4?macdHist.at(-1)-macdHist.at(-4):0;
+  const roc3=pct(p,closes[Math.max(0,closes.length-4)]);
+  const earlyPressure=Math.max(-1,Math.min(1,
+    Math.max(-1,Math.min(1,emaSlopePct/.35))*.20+
+    Math.max(-1,Math.min(1,rsiSlope/12))*.20+
+    Math.max(-1,Math.min(1,macdAcceleration/(Math.abs(p)*.0008||1e-9)))*.25+
+    Math.max(-1,Math.min(1,cmf*2))*.20+
+    Math.max(-1,Math.min(1,roc3/1.2))*.15
+  ));
+  const earlyWarning={score:earlyPressure,direction:earlyPressure<=-.22?"BEARISH":earlyPressure>=.22?"BULLISH":"NEUTRAL",
+    emaSlopePct,rsiSlope,macdAcceleration,chaikinMoneyFlow:cmf,roc3,
+    note:"প্রাথমিক চাপের সংকেত; একা ট্রেড এন্ট্রি অনুমোদন করে না"};
+
 
   return {
     gemma:{name:"Ichimoku Cloud + Rolling VWAP(20) + Fibonacci + Volume Profile(12-bin proxy)",price:p,ichimoku:{tenkan,kijun,spanA,spanB,priceVsCloud:p>Math.max(spanA,spanB)?"ABOVE":p<Math.min(spanA,spanB)?"BELOW":"INSIDE"},vwap:{value:vwap,priceVsVwap:p>=vwap?"ABOVE":"BELOW"},fibonacci:{r382:range.high-width*.382,r500:range.high-width*.5,r618:range.high-width*.618},volumeProfile},
     glm:{name:"Parabolic SAR + CCI + Williams %R + Aroon",parabolicSAR:{value:sar,direction:up?"UP":"DOWN",priceVsSar:p>=sar?"ABOVE":"BELOW"},cci:{value:cci,period:20},williamsR:williams,aroon},
     openai:{name:"Donchian + Keltner + ATR Squeeze + Choppiness",donchian:dc,keltner:{mid:e20,upper:e20+2*atr,lower:e20-2*atr},position:p>dc.high?"BREAKOUT_UP":p<dc.low?"BREAKOUT_DOWN":p>e20+2*atr?"ABOVE_KELTNER":p<e20-2*atr?"BELOW_KELTNER":"INSIDE_CHANNEL",atrPercentile,choppiness},
     llama:{name:"Supertrend + OBV + MFI + Chaikin Oscillator",supertrend:{atr,ema20:e20,direction:supertrendDirection},obv:{value:obv,recentFlow:obvRecent,direction:obvRecent>0?"UP":obvRecent<0?"DOWN":"FLAT"},moneyFlowIndex:moneyFlow,chaikinOscillator:chaikinOsc},
-    qwen:{name:"ROC + Ultimate Oscillator + TRIX + DPO",rateOfChange:roc,ultimateOscillator:ultimateOsc,trix,detrendedPriceOscillator:dpo}
+    qwen:{name:"ROC + Ultimate Oscillator + TRIX + DPO",rateOfChange:roc,ultimateOscillator:ultimateOsc,trix,detrendedPriceOscillator:dpo},
+    earlyWarning
   };
 }
 function calculateAdvancedIndicatorScore(sets, baseScore, marketIndicators = {}) {
@@ -544,8 +566,9 @@ function calculateAdvancedIndicatorScore(sets, baseScore, marketIndicators = {})
  // genuinely different evidence (trend, momentum, participation, structure).
  const groups={
    trend:(ich+sar+supertrend+aroon)/4,
-   momentum:(cci+will+roc+ultimate+trix+dpo)/6,
-   participation:(vwapScore+pocScore+obv+mfi+chaikin)/5,
+   // Leading-pressure evidence helps identify weakening momentum before ADX expands.
+   momentum:(cci+will+roc+ultimate+trix+dpo+clamp(Number(sets?.earlyWarning?.score)))/7,
+   participation:(vwapScore+pocScore+obv+mfi+chaikin+clamp(Number(sets?.earlyWarning?.chaikinMoneyFlow)*2))/6,
    structure:(don+kel+fibScore)/3
  };
  const adx=Number(marketIndicators.adx),chop=Number(o.choppiness),atrPct=Number(o.atrPercentile);
@@ -572,7 +595,7 @@ function calculateAdvancedIndicatorScore(sets, baseScore, marketIndicators = {})
  const score=clamp(combined*regimeFactor);
  const entryThreshold=ranging?.76:lowVolatility?.74:regime==="TREND"?.60:.68;
  return {score,advancedScore:grouped,regimeFactor,entryThreshold,regime,agreement,disagreement,groups,groupWeights,
-   components:{ichimoku:ich,vwap:vwapScore,volumeProfile:pocScore,fibonacci:fibScore,parabolicSar:sar,cci,williamsR:will,aroon,donchian:don,keltner:kel,supertrend,obv,mfi,chaikin,roc,ultimateOscillator:ultimate,trix,dpo,choppiness:Number.isFinite(chop)?chop:null,atrPercentile:Number.isFinite(atrPct)?atrPct:null,adx:Number.isFinite(adx)?adx:null}};
+   components:{ichimoku:ich,vwap:vwapScore,volumeProfile:pocScore,fibonacci:fibScore,parabolicSar:sar,cci,williamsR:will,aroon,donchian:don,keltner:kel,supertrend,obv,mfi,chaikin,roc,ultimateOscillator:ultimate,trix,dpo,earlyWarning:sets?.earlyWarning||null,choppiness:Number.isFinite(chop)?chop:null,atrPercentile:Number.isFinite(atrPct)?atrPct:null,adx:Number.isFinite(adx)?adx:null}};
 }
 
 function buildThirtyMinuteCandles(data) {
