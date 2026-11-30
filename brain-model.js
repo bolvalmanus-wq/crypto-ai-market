@@ -196,7 +196,7 @@ export function trainBrainModel(records,now=Date.now()){
     const features=brainFeatures(r);
     if(!features)continue;
     const time=Date.parse(r.candleCloseTime||r.decidedAt||"")||0;
-    const key=[r.symbol||"UNKNOWN",r.timeframe||"UNKNOWN",time,features[0]].join("|");
+    const key=[r.symbol||"UNKNOWN",r.timeframe||"UNKNOWN",time,features[0],r.strategy||"UNKNOWN"].join("|");
     const row={features,label:r.outcome==="CORRECT"?1:0,time,historical:r.historical===true};
     const previous=unique.get(key);
     if(previous){
@@ -208,11 +208,17 @@ export function trainBrainModel(records,now=Date.now()){
   const usable=rows.slice(-MAX_TRAINING_SAMPLES);
   const positives=usable.filter(x=>x.label===1).length,negatives=usable.length-positives;
   const longCandidates=usable.filter(x=>x.features[0]===1).length,shortCandidates=usable.length-longCandidates;
-  const base={schema:FEATURE_SCHEMA,trainedAt:new Date(now).toISOString(),samples:usable.length,maximumTrainingSamples:MAX_TRAINING_SAMPLES,duplicateSamplesExcluded,positive:positives,negative:negatives,longCandidates,shortCandidates};
+  const base={schema:FEATURE_SCHEMA,trainedAt:new Date(now).toISOString(),samples:usable.length,maximumTrainingSamples:MAX_TRAINING_SAMPLES,duplicateSamplesExcluded,uniqueCandles:new Set(usable.map(x=>x.time)).size,positive:positives,negative:negatives,longCandidates,shortCandidates};
   if(usable.length<MIN_TRAINING_SAMPLES||positives<MIN_PER_CLASS||negatives<MIN_PER_CLASS||longCandidates<MIN_PER_DIRECTION||shortCandidates<MIN_PER_DIRECTION){
     return {status:{...base,status:"COLLECTING_DATA",minimumSamples:MIN_TRAINING_SAMPLES,minimumPerClass:MIN_PER_CLASS,maximumTrainingSamples:MAX_TRAINING_SAMPLES,minimumPerDirection:MIN_PER_DIRECTION,message:"প্রশিক্ষণের জন্য অন্তত ৪০০টি যাচাইকৃত ফল, প্রতিটি শ্রেণিতে ১২০টি এবং LONG/SHORT উভয় দিকে অন্তত ৬০টি করে নমুনা প্রয়োজন"},model:null};
   }
-  const split=Math.floor(usable.length*.8),train=usable.slice(0,split),valid=usable.slice(split);
+  // Group by candle timestamp so multiple strategy examples from the same
+  // candle can never leak across the chronological train/validation boundary.
+  const candleTimes=[...new Set(usable.map(x=>x.time))].sort((a,b)=>a-b);
+  const splitTimeIndex=Math.max(1,Math.floor(candleTimes.length*.8));
+  const validationStartTime=candleTimes[Math.min(splitTimeIndex,candleTimes.length-1)];
+  const train=usable.filter(x=>x.time<validationStartTime);
+  const valid=usable.filter(x=>x.time>=validationStartTime);
   const validPos=valid.filter(x=>x.label===1).length,validNeg=valid.length-validPos;
   const validLong=valid.filter(x=>x.features[0]===1).length,validShort=valid.length-validLong;
   if(valid.length<MIN_VALIDATION_SAMPLES||validPos<MIN_VALIDATION_PER_CLASS||validNeg<MIN_VALIDATION_PER_CLASS||validLong<MIN_VALIDATION_PER_DIRECTION||validShort<MIN_VALIDATION_PER_DIRECTION){
