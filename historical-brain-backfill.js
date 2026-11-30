@@ -1,6 +1,6 @@
 // Public historical replay for the V2 shadow brain.
 // Uses the same venue/product family as the live feed: Bybit USDT linear perpetuals.
-// Historical rows are isolated under v2history: and never enter the live decision path.
+// Historical rows are isolated under v2history: and never enter the live decision path. This v3 replay regenerates historical snapshots with trader-intelligence-v1 features.
 const BASE="https://api.bybit.com";
 const INTERVALS={"30m":{api:"30",ms:1800000},"1h":{api:"60",ms:3600000},"4h":{api:"240",ms:14400000}};
 const SYMBOLS=["BTC","SOL"];
@@ -67,11 +67,11 @@ async function fetchBars(symbol,timeframe,now,pageCount=HISTORY_PAGES){
   return bars;
 }
 async function ensureHistory(env){
-  const stateKey="brain:history:state:v1";
+  const stateKey="brain:history:state:v2";
   let state=await env.ANALYSIS_KV.get(stateKey,"json");
-  const needsExpansion=state?.schema==="bybit-v2-history-v2"&&
+  const needsExpansion=state?.schema==="bybit-v2-history-v3"&&
     (state.status==="INSUFFICIENT_VERIFIED_SAMPLES"||(state.status==="COMPLETE"&&Number(state.stored||0)<TARGET_LABELS));
-  if(state?.schema==="bybit-v2-history-v2"&&state.status!=="FETCHING"&&!needsExpansion&&
+  if(state?.schema==="bybit-v2-history-v3"&&state.status!=="FETCHING"&&!needsExpansion&&
     (state.status!=="COMPLETE"||Number(state.stored||0)>=TARGET_LABELS))return state;
   const historyPages=needsExpansion
     ?Math.min(MAX_HISTORY_PAGES,Number(state.historyPages||HISTORY_PAGES)+2)
@@ -103,7 +103,7 @@ async function ensureHistory(env){
     }
   }
   const maxSteps=Math.max(0,...streams.filter(x=>!x.done).map(x=>x.endIndex-x.startIndex));
-  state={schema:"bybit-v2-history-v2",status:"COLLECTING",source:"Bybit public USDT linear perpetual klines",fetchedAt:new Date(now).toISOString(),startedAt:new Date(Math.ceil(now/TICK_INTERVAL_MS)*TICK_INTERVAL_MS).toISOString(),totalTicks:maxSteps*streams.length,
+  state={schema:"bybit-v2-history-v3",status:"COLLECTING",source:"Bybit public USDT linear perpetual klines",fetchedAt:new Date(now).toISOString(),startedAt:new Date(Math.ceil(now/TICK_INTERVAL_MS)*TICK_INTERVAL_MS).toISOString(),totalTicks:maxSteps*streams.length,
     labelMethod:"V2 strategy snapshot at confirmed candle close; next candle high/low/close; 1.5 ATR stop, 2R target, 0.18% round-trip friction",
     targetLabels:TARGET_LABELS,historyPages,stored:0,correct:0,wrong:0,neutral:0,unverified:0,scanned:0,streams};
   await env.ANALYSIS_KV.put(stateKey,JSON.stringify(state),{expirationTtl:60*60*24*30});
@@ -136,7 +136,7 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
   if(tickIndex>=state.totalTicks){
     const rows=[];let cursor;
     do{
-      const page=await env.ANALYSIS_KV.list({prefix:"v2history:",limit:1000,...(cursor?{cursor}:{})});
+      const page=await env.ANALYSIS_KV.list({prefix:"v2history:v3:",limit:1000,...(cursor?{cursor}:{})});
       rows.push(...(page.keys||[]));cursor=page.list_complete?undefined:page.cursor;
     }while(cursor);
     state.stored=rows.length;
@@ -144,7 +144,7 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
     state.wrong=rows.filter(x=>x.metadata?.outcome==="WRONG").length;
     state.status=state.stored>=TARGET_LABELS?"COMPLETE":state.historyPages>=MAX_HISTORY_PAGES?"HISTORY_EXHAUSTED":"INSUFFICIENT_VERIFIED_SAMPLES";
     state.scanned=state.totalTicks;state.updatedAt=new Date(now).toISOString();
-    await env.ANALYSIS_KV.put("brain:history:state:v1",JSON.stringify(state),{expirationTtl:60*60*24*30});
+    await env.ANALYSIS_KV.put("brain:history:state:v2",JSON.stringify(state),{expirationTtl:60*60*24*30});
     return state;
   }
   const streamIndex=tickIndex%state.streams.length;
@@ -172,7 +172,7 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
         const direction=decision==="LONG"?1:-1,atr=Number(snapshot.frames?.entry?.atr);
         const labelled=classifyHistoricalOutcome({direction,entryPrice:bar.close,atr,futureBar:future});
         if(["CORRECT","WRONG"].includes(labelled.outcome)){
-          const id="BYBIT-HIST:"+stream.symbol+":"+stream.timeframe+":"+bar.time,key="v2history:"+id;
+          const id="BYBIT-HIST-V3:"+stream.symbol+":"+stream.timeframe+":"+bar.time,key="v2history:v3:"+id;
           if(!await env.ANALYSIS_KV.get(key)){
             const record={id,system:"V2",paperMode:"HISTORICAL_REPLAY",historical:true,dataSource:"BYBIT_PUBLIC_LINEAR_KLINE",
               venue:"Bybit USDT perpetual",symbol:stream.symbol,timeframe:stream.timeframe,decision,outcome:labelled.outcome,
@@ -193,7 +193,7 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
     const rows=[];
     let cursor;
     do{
-      const page=await env.ANALYSIS_KV.list({prefix:"v2history:",limit:1000,...(cursor?{cursor}:{})});
+      const page=await env.ANALYSIS_KV.list({prefix:"v2history:v3:",limit:1000,...(cursor?{cursor}:{})});
       rows.push(...(page.keys||[]));
       cursor=page.list_complete?undefined:page.cursor;
     }while(cursor);
@@ -204,7 +204,7 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
     state.updatedAt=new Date(now).toISOString();
     if(state.stored>=TARGET_LABELS)state.status="COMPLETE";
     else if(tickIndex+1>=state.totalTicks)state.status=state.historyPages>=MAX_HISTORY_PAGES?"HISTORY_EXHAUSTED":"INSUFFICIENT_VERIFIED_SAMPLES";
-    await env.ANALYSIS_KV.put("brain:history:state:v1",JSON.stringify(state),{expirationTtl:60*60*24*30});
+    await env.ANALYSIS_KV.put("brain:history:state:v2",JSON.stringify(state),{expirationTtl:60*60*24*30});
   }
   return state;
 }
