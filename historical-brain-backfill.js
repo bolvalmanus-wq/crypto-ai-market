@@ -91,7 +91,7 @@ async function ensureHistory(env){
     :HISTORY_PAGES;
   if(needsExpansion&&historyPages<=Number(state.historyPages||HISTORY_PAGES)){
     state.status="HISTORY_EXHAUSTED";state.updatedAt=new Date().toISOString();
-    await env.ANALYSIS_KV.put(stateKey,JSON.stringify(state),{expirationTtl:60*60*24*30});
+    await env.ANALYSIS_KV.put(stateKey,JSON.stringify(state),{expirationTtl:60*60*24*180});
     return state;
   }
   const now=Date.now(),datasets={};
@@ -107,7 +107,7 @@ async function ensureHistory(env){
     const bars=datasets[symbol][timeframe];
     writes.push(env.ANALYSIS_KV.put("brain:history:data:v3:"+symbol+":"+timeframe,
       JSON.stringify({schema:"bybit-linear-klines-v1",symbol,timeframe,fetchedAt:new Date(now).toISOString(),bars}),
-      {expirationTtl:60*60*24*30}));
+      {expirationTtl:60*60*24*90}));
   }
   await Promise.all(writes);
   const streams=[];
@@ -121,14 +121,14 @@ async function ensureHistory(env){
     }
   }
   const maxSteps=Math.max(0,...streams.filter(x=>!x.done).map(x=>x.endIndex-x.startIndex));
-  const existing=needsExpansion?await countExistingHistory(env):{stored:0,correct:0,wrong:0};
+  const existing=await countExistingHistory(env);
   state={schema:"bybit-v2-history-v6",status:existing.stored>=TARGET_LABELS?"COMPLETE":"COLLECTING",
     source:"Bybit public USDT linear perpetual klines",symbols:SYMBOLS,timeframes:Object.keys(INTERVALS),
     fetchedAt:new Date(now).toISOString(),startedAt:new Date(now).toISOString(),totalTicks:maxSteps*streams.length,
     labelMethod:"V2 strategy snapshot at confirmed candle close; next candle high/low/close; 1.5 ATR stop, 2R target, 0.18% round-trip friction",
     targetLabels:TARGET_LABELS,historyPages,stored:existing.stored,correct:existing.correct,wrong:existing.wrong,
     neutral:0,unverified:0,scanned:0,streams};
-  await env.ANALYSIS_KV.put(stateKey,JSON.stringify(state),{expirationTtl:60*60*24*30});
+  await env.ANALYSIS_KV.put(stateKey,JSON.stringify(state),{expirationTtl:60*60*24*180});
   return state;
 }
 function makeReplayData(datasets,now){
@@ -228,6 +228,6 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
   if(state.stored>=TARGET_LABELS)state.status="COMPLETE";
   else if(cursor>=state.totalTicks)state.status=state.historyPages>=MAX_HISTORY_PAGES?"HISTORY_EXHAUSTED":"INSUFFICIENT_VERIFIED_SAMPLES";
   else state.status="COLLECTING";
-  await env.ANALYSIS_KV.put("brain:history:state:v3",JSON.stringify(state),{expirationTtl:60*60*24*30});
+  await env.ANALYSIS_KV.put("brain:history:state:v3",JSON.stringify(state),{expirationTtl:60*60*24*180});
   return state;
 }
