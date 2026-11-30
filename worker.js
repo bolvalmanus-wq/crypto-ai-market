@@ -1895,6 +1895,13 @@ export default {
         status:backfill.status,scanned:backfill.scanned,stored:backfill.stored,
         correct:backfill.correct,wrong:backfill.wrong,unverified:backfill.unverified
       });
+      if(Number(backfill?.stored)>=400){
+        const checkpoint=Number(await env.ANALYSIS_KV.get("brain:history:trained-count"))||0;
+        if(backfill.stored===400||backfill.stored>=checkpoint+100||backfill.status==="COMPLETE"){
+          await trainV2Brain(env);
+          await env.ANALYSIS_KV.put("brain:history:trained-count",String(backfill.stored),{expirationTtl:60*60*24*30});
+        }
+      }
     }catch(error){console.warn("Historical V2 brain backfill paused; live analysis unaffected",String(error));}
     if (shouldPersistHeartbeat) {
       try {
