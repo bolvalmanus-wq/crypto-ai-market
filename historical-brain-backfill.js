@@ -77,7 +77,7 @@ async function ensureHistory(env){
   const writes=[];
   for(const symbol of SYMBOLS)for(const timeframe of Object.keys(INTERVALS)){
     const bars=datasets[symbol][timeframe];
-    writes.push(env.ANALYSIS_KV.put("brain:history:data:"+symbol+":"+timeframe,JSON.stringify({schema:"bybit-linear-klines-v1",symbol,timeframe,fetchedAt:new Date(now).toISOString(),bars}),{expirationTtl:60*60*24*14}));
+    writes.push(env.ANALYSIS_KV.put("brain:history:data:"+symbol+":"+timeframe,JSON.stringify({schema:"bybit-linear-klines-v1",symbol,timeframe,fetchedAt:new Date(now).toISOString(),bars}),{expirationTtl:60*60*24*30}));
   }
   await Promise.all(writes);
   const streams=[];
