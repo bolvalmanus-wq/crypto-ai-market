@@ -69,11 +69,14 @@ async function fetchBars(symbol,timeframe,now,pageCount=HISTORY_PAGES){
 async function ensureHistory(env){
   const stateKey="brain:history:state:v1";
   let state=await env.ANALYSIS_KV.get(stateKey,"json");
-  if(state?.schema==="bybit-v2-history-v2"&&state.status!=="FETCHING"&&state.status!=="INSUFFICIENT_VERIFIED_SAMPLES")return state;
-  const historyPages=state?.status==="INSUFFICIENT_VERIFIED_SAMPLES"
+  const needsExpansion=state?.schema==="bybit-v2-history-v2"&&
+    (state.status==="INSUFFICIENT_VERIFIED_SAMPLES"||(state.status==="COMPLETE"&&Number(state.stored||0)<TARGET_LABELS));
+  if(state?.schema==="bybit-v2-history-v2"&&state.status!=="FETCHING"&&!needsExpansion&&
+    (state.status!=="COMPLETE"||Number(state.stored||0)>=TARGET_LABELS))return state;
+  const historyPages=needsExpansion
     ?Math.min(MAX_HISTORY_PAGES,Number(state.historyPages||HISTORY_PAGES)+2)
     :HISTORY_PAGES;
-  if(state?.status==="INSUFFICIENT_VERIFIED_SAMPLES"&&historyPages<=Number(state.historyPages||HISTORY_PAGES)){
+  if(needsExpansion&&historyPages<=Number(state.historyPages||HISTORY_PAGES)){
     state.status="HISTORY_EXHAUSTED";state.updatedAt=new Date().toISOString();
     await env.ANALYSIS_KV.put(stateKey,JSON.stringify(state),{expirationTtl:60*60*24*30});
     return state;
