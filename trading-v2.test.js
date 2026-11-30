@@ -46,3 +46,20 @@ test("missing exchange derivatives do not create synthetic flow or funding signa
   assert.equal(result.momentum.direction,0);
   assert.ok(result.reversal.evidence.some(x=>x.includes("No real trade-delta feed")));
 });
+
+test("candle pressure estimates buyer/seller control and next-candle bias without claiming certainty",()=>{
+  const buyer=strategyScores({...base,last:{open:99,high:103,low:98,close:102.8},relativeVolume:1.8},"MIXED",{
+    candle:{bullishEngulfing:true},volume:{volumePressureProxy:.7,obvSlope:.4},
+    dataAvailability:{tradeDelta:false}
+  }).candlePressure;
+  assert.equal(buyer.bias,"BUYER_PRESSURE");
+  assert.equal(buyer.nextCandle,"CONTINUATION_BIAS");
+  assert.ok(buyer.buyerScore>buyer.sellerScore);
+  const seller=strategyScores({...base,last:{open:102,high:103,low:98,close:98.2},relativeVolume:1.8},"MIXED",{
+    candle:{bearishEngulfing:true},volume:{volumePressureProxy:-.7,obvSlope:-.4},
+    dataAvailability:{tradeDelta:false}
+  }).candlePressure;
+  assert.equal(seller.bias,"SELLER_PRESSURE");
+  assert.equal(seller.nextCandle,"CONTINUATION_BIAS");
+  assert.ok(seller.sellerScore>seller.buyerScore);
+});
