@@ -1568,7 +1568,7 @@ export default {
           cursor=page.list_complete?undefined:page.cursor;
         }while(cursor);
       }catch(error){ledger.error=String(error);}
-      const historicalState=await env.ANALYSIS_KV.get("brain:history:state:v2","json");
+      const historicalState=await env.ANALYSIS_KV.get("brain:history:state:v3","json");
       const historicalBackfill=historicalState?{
         status:historicalState.status,source:historicalState.source,fetchedAt:historicalState.fetchedAt,
         startedAt:historicalState.startedAt,totalTicks:historicalState.totalTicks,scanned:historicalState.scanned||0,
