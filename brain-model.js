@@ -16,6 +16,9 @@ const sign=(x)=>x==="UP"?1:x==="DOWN"?-1:x===true?1:x===false?-1:0;
 export function brainFeatures(record){
   const snap=record?.featureSnapshot;
   if(snap?.schema!=="v2-shadow-features-1")return null;
+  // v4 is trained only on snapshots enriched with the new trader-intelligence layer.
+  const requiredFrames=["4h","1h","30m","entry"];
+  if(!requiredFrames.every(tf=>snap.frames?.[tf]?.traderIntelligence?.schema==="trader-intelligence-v1"&&snap.frames[tf].traderIntelligence.valid===true))return null;
   const dir=snap.candidateDirection==="LONG"?1:snap.candidateDirection==="SHORT"?-1:0;
   if(!dir)return null;
   const out=[

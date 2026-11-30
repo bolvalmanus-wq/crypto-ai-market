@@ -5,7 +5,7 @@ import {brainFeatures,trainBrainModel,predictBrainModel} from "../brain-model.js
 function sample(i,label,direction=i%2===0?1:-1){
  const aligned=label?direction:-direction;
  const rsi=aligned>0?68:32, slope=aligned*.35;
- const frame={valid:true,emaSlope:slope,ema20GapPct:slope,ema50GapPct:slope*.8,ema200GapPct:slope*.6,adx:28,plusDI:aligned>0?35:12,minusDI:aligned>0?12:35,choppiness:42,atrPct:.8,atrPercentile:35,rsi,cci:aligned>0?110:-110,relativeVolume:1.8,vwapDistancePct:aligned*.2,donchianDistancePct:aligned*25,closePosition:aligned*.7,candleBodyPct:aligned*.25,supertrend:aligned>0?"UP":"DOWN",ichimokuBull:aligned>0,ichimokuBear:aligned<0,bull:aligned>0,bear:aligned<0};
+ const frame={valid:true,traderIntelligence:{schema:"trader-intelligence-v1",valid:true},emaSlope:slope,ema20GapPct:slope,ema50GapPct:slope*.8,ema200GapPct:slope*.6,adx:28,plusDI:aligned>0?35:12,minusDI:aligned>0?12:35,choppiness:42,atrPct:.8,atrPercentile:35,rsi,cci:aligned>0?110:-110,relativeVolume:1.8,vwapDistancePct:aligned*.2,donchianDistancePct:aligned*25,closePosition:aligned*.7,candleBodyPct:aligned*.25,supertrend:aligned>0?"UP":"DOWN",ichimokuBull:aligned>0,ichimokuBear:aligned<0,bull:aligned>0,bear:aligned<0};
  return {id:String(i),symbol:"BTC",timeframe:i%3===0?"1h":"30m",strategy:"TREND",decidedAt:new Date(Date.UTC(2026,0,1)+i*1800000).toISOString(),outcome:label?"CORRECT":"WRONG",featureSnapshot:{schema:"v2-shadow-features-1",candidateDirection:direction>0?"LONG":"SHORT",regime:aligned>0?"STRONG_BULLISH":"STRONG_BEARISH",spreadPct:.02,scoreBreakdown:{trend:25,structure:20,momentum:15,volume:15,multiTimeframe:15,regime:10},frames:{"4h":frame,"1h":frame,"30m":frame,entry:frame}}};
 }
 
