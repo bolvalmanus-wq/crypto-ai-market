@@ -62,3 +62,11 @@ test("brain excludes duplicate historical/live observations for the same candle"
  assert.equal(result.status.samples,520);
  assert.equal(result.status.duplicateSamplesExcluded,520);
 });
+
+test("brain can use up to 1200 recent verified samples",()=>{
+ const records=Array.from({length:1500},(_,i)=>sample(i,i%2));
+ const result=trainBrainModel(records,Date.UTC(2026,1,1));
+ assert.equal(result.status.samples,1200);
+ assert.equal(result.status.maximumTrainingSamples,1200);
+ assert.equal(result.model?.samples,1200);
+});
