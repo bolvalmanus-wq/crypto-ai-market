@@ -85,7 +85,8 @@ function extractTraderIntelligence(bars, derivatives={}, market={}) {
   const realDeltaPct=realDelta!==null&&buyVolume+sellVolume>0?realDelta/(buyVolume+sellVolume):null;
   const oi=derivatives?.openInterest30m||derivatives?.openInterest1h||derivatives?.openInterest;
   const oiChangePct=Array.isArray(oi)&&oi.length>=2&&finite(oi[0]?.value)&&finite(oi.at(-1)?.value)&&Number(oi[0].value)>0?(Number(oi.at(-1).value)/Number(oi[0].value)-1)*100:null;
-  const funding=finite(derivatives?.fundingRate)?Number(derivatives.fundingRate):finite(derivatives?.funding?.rate)?Number(derivatives.funding.rate):null;
+  const fundingHistory=derivatives?.fundingHistory;
+  const funding=finite(derivatives?.fundingRate)?Number(derivatives.fundingRate):finite(derivatives?.funding?.rate)?Number(derivatives.funding.rate):Array.isArray(fundingHistory)&&finite(fundingHistory.at(-1)?.rate)?Number(fundingHistory.at(-1).rate):finite(market?.ticker?.fundingRate)?Number(market.ticker.fundingRate):null;
   const longShort=derivatives?.longShort30m||derivatives?.longShort1h||derivatives?.longShort;
   const longRatio=Array.isArray(longShort)&&longShort.length&&finite(longShort.at(-1)?.long)?Number(longShort.at(-1).long):null;
   return {
