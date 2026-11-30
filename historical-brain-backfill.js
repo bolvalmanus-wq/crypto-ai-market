@@ -5,12 +5,25 @@ const BASE="https://api.bybit.com";
 const INTERVALS={"30m":{api:"30",ms:1800000},"1h":{api:"60",ms:3600000},"4h":{api:"240",ms:14400000}};
 const SYMBOLS=["BTC","ETH","SOL","XRP"];
 export const TARGET_LABELS=4000;
-const HISTORY_PAGES=3;
+const HISTORY_PAGES=4;
 const MAX_HISTORY_PAGES=12;
 const HISTORY_PAGE_SIZE=1000;
 const TICK_INTERVAL_MS=120000;
 const FRICTION_PCT=0.18;
 
+async function mapWithConcurrency(items,limit,mapper){
+  const output=new Array(items.length);
+  let next=0;
+  const workers=Array.from({length:Math.min(Math.max(1,limit),items.length)},async()=>{
+    while(true){
+      const index=next++;
+      if(index>=items.length)return;
+      output[index]=await mapper(items[index],index);
+    }
+  });
+  await Promise.all(workers);
+  return output;
+}
 function validBar(row,intervalMs,now=Date.now()){
   if(!Array.isArray(row)||row.length<6)return null;
   const [time,open,high,low,close,volume]=row.slice(0,6).map(Number);
@@ -45,11 +58,24 @@ async function fetchBars(symbol,timeframe,now,pageCount=HISTORY_PAGES){
   const fetchPage=async(end)=>{
     const params=new URLSearchParams({category:"linear",symbol:symbol+"USDT",interval:cfg.api,limit:String(HISTORY_PAGE_SIZE)});
     if(Number.isFinite(end))params.set("end",String(end));
-    const response=await fetch(BASE+"/v5/market/kline?"+params.toString(),{headers:{Accept:"application/json"},signal:AbortSignal.timeout(7000)});
-    if(!response.ok)throw new Error("Bybit history HTTP "+response.status+" for "+symbol+" "+timeframe);
-    const payload=await response.json();
-    if(payload.retCode!==0||!Array.isArray(payload.result?.list))throw new Error("Bybit history API error for "+symbol+" "+timeframe+": "+(payload.retMsg||"invalid response"));
-    return payload.result.list;
+    let lastError=null;
+    for(let attempt=1;attempt<=3;attempt++){
+      try{
+        const response=await fetch(BASE+"/v5/market/kline?"+params.toString(),{
+          headers:{Accept:"application/json","User-Agent":"crypto-ai-market-historical-replay"},
+          signal:AbortSignal.timeout(12000)
+        });
+        if(!response.ok)throw new Error("Bybit history HTTP "+response.status+" for "+symbol+" "+timeframe);
+        const payload=await response.json();
+        if(payload.retCode!==0||!Array.isArray(payload.result?.list))
+          throw new Error("Bybit history API error for "+symbol+" "+timeframe+": "+(payload.retMsg||"invalid response")+" (retCode "+payload.retCode+")");
+        return payload.result.list;
+      }catch(error){
+        lastError=error;
+        if(attempt<3)await new Promise(resolve=>setTimeout(resolve,attempt*350));
+      }
+    }
+    throw lastError||new Error("Bybit history request failed for "+symbol+" "+timeframe);
   };
   const rows=await fetchPage();
   // Bybit returns newest-first candles. Fetch one older page so the brain can
@@ -95,21 +121,32 @@ async function ensureHistory(env){
     return state;
   }
   const now=Date.now(),datasets={};
-  // Fetch all supported assets/timeframes concurrently, with bounded page depth.
-  const assetRows=await Promise.all(SYMBOLS.map(async symbol=>{
-    const rows=await Promise.all(Object.keys(INTERVALS).map(async timeframe=>
-      [timeframe,await fetchBars(symbol,timeframe,now,historyPages)]));
-    return [symbol,Object.fromEntries(rows)];
-  }));
-  for(const [symbol,frames] of assetRows)datasets[symbol]=frames;
-  const writes=[];
-  for(const symbol of SYMBOLS)for(const timeframe of Object.keys(INTERVALS)){
-    const bars=datasets[symbol][timeframe];
-    writes.push(env.ANALYSIS_KV.put("brain:history:data:v3:"+symbol+":"+timeframe,
-      JSON.stringify({schema:"bybit-linear-klines-v1",symbol,timeframe,fetchedAt:new Date(now).toISOString(),bars}),
-      {expirationTtl:60*60*24*90}));
+  const fetchingState={schema:"bybit-v2-history-v6",status:"FETCHING",source:"Bybit public USDT linear perpetual klines",
+    symbols:SYMBOLS,timeframes:Object.keys(INTERVALS),historyPages,targetLabels:TARGET_LABELS,startedAt:new Date(now).toISOString()};
+  await env.ANALYSIS_KV.put(stateKey,JSON.stringify(fetchingState),{expirationTtl:60*60*24*180});
+  // Use a small request pool to avoid Bybit rate limits. Persist each completed
+  // asset/timeframe immediately so a partial failure does not discard good pages.
+  const jobs=SYMBOLS.flatMap(symbol=>Object.keys(INTERVALS).map(timeframe=>({symbol,timeframe})));
+  const loaded=await mapWithConcurrency(jobs,3,async({symbol,timeframe})=>{
+    const key="brain:history:data:v3:"+symbol+":"+timeframe;
+    try{
+      const cached=await env.ANALYSIS_KV.get(key,"json");
+      if(cached?.schema==="bybit-linear-klines-v1"&&Number(cached.historyPages)>=historyPages&&
+        Array.isArray(cached.bars)&&cached.bars.length>=230){
+        return {symbol,timeframe,bars:cached.bars,reused:true};
+      }
+      const bars=await fetchBars(symbol,timeframe,now,historyPages);
+      await env.ANALYSIS_KV.put(key,JSON.stringify({schema:"bybit-linear-klines-v1",symbol,timeframe,
+        fetchedAt:new Date(now).toISOString(),historyPages,bars}),{expirationTtl:60*60*24*90});
+      return {symbol,timeframe,bars,reused:false};
+    }catch(error){return {symbol,timeframe,error:String(error?.message||error)};}
+  });
+  const failures=loaded.filter(x=>x.error);
+  if(failures.length)throw new Error("Bybit historical download incomplete: "+failures.map(x=>x.symbol+"/"+x.timeframe+": "+x.error).join("; ").slice(0,1800));
+  for(const item of loaded){
+    if(!datasets[item.symbol])datasets[item.symbol]={};
+    datasets[item.symbol][item.timeframe]=item.bars;
   }
-  await Promise.all(writes);
   const streams=[];
   for(const symbol of SYMBOLS){
     const frames=datasets[symbol];
@@ -153,8 +190,14 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
   try{
     state=await ensureHistory(env);
     await env.ANALYSIS_KV.delete("brain:history:retry-after");
+    await env.ANALYSIS_KV.delete("brain:history:last-error");
   }catch(error){
-    await env.ANALYSIS_KV.put("brain:history:retry-after",String(now+5*60*1000),{expirationTtl:60*10});
+    const detail={at:new Date(now).toISOString(),message:String(error?.message||error).slice(0,2000),
+      stack:String(error?.stack||"").slice(0,4000),retryAt:now+2*60*1000};
+    await Promise.all([
+      env.ANALYSIS_KV.put("brain:history:last-error",JSON.stringify(detail),{expirationTtl:60*60*24*7}),
+      env.ANALYSIS_KV.put("brain:history:retry-after",String(detail.retryAt),{expirationTtl:60*10})
+    ]);
     throw error;
   }
   if(state.status==="COMPLETE"||state.status==="HISTORY_EXHAUSTED"||Number(state.stored)>=TARGET_LABELS)return {...state,status:Number(state.stored)>=TARGET_LABELS?"COMPLETE":state.status};
