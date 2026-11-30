@@ -5,7 +5,7 @@ const FEATURE_SCHEMA="v2-brain-features-3";
 const MIN_TRAINING_SAMPLES=400;
 const MIN_PER_CLASS=120;
 const MIN_PER_DIRECTION=60;
-const MAX_TRAINING_SAMPLES=600;
+const MAX_TRAINING_SAMPLES=1200;
 const MIN_VALIDATION_SAMPLES=80;
 const MIN_VALIDATION_PER_CLASS=20;
 const MIN_VALIDATION_PER_DIRECTION=12;
@@ -159,7 +159,7 @@ export function trainBrainModel(records,now=Date.now()){
   const usable=rows.slice(-MAX_TRAINING_SAMPLES);
   const positives=usable.filter(x=>x.label===1).length,negatives=usable.length-positives;
   const longCandidates=usable.filter(x=>x.features[0]===1).length,shortCandidates=usable.length-longCandidates;
-  const base={schema:FEATURE_SCHEMA,trainedAt:new Date(now).toISOString(),samples:usable.length,duplicateSamplesExcluded,positive:positives,negative:negatives,longCandidates,shortCandidates};
+  const base={schema:FEATURE_SCHEMA,trainedAt:new Date(now).toISOString(),samples:usable.length,maximumTrainingSamples:MAX_TRAINING_SAMPLES,duplicateSamplesExcluded,positive:positives,negative:negatives,longCandidates,shortCandidates};
   if(usable.length<MIN_TRAINING_SAMPLES||positives<MIN_PER_CLASS||negatives<MIN_PER_CLASS||longCandidates<MIN_PER_DIRECTION||shortCandidates<MIN_PER_DIRECTION){
     return {status:{...base,status:"COLLECTING_DATA",minimumSamples:MIN_TRAINING_SAMPLES,minimumPerClass:MIN_PER_CLASS,maximumTrainingSamples:MAX_TRAINING_SAMPLES,minimumPerDirection:MIN_PER_DIRECTION,message:"প্রশিক্ষণের জন্য অন্তত ৪০০টি যাচাইকৃত ফল, প্রতিটি শ্রেণিতে ১২০টি এবং LONG/SHORT উভয় দিকে অন্তত ৬০টি করে নমুনা প্রয়োজন"},model:null};
   }
