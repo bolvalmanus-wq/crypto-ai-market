@@ -1,6 +1,6 @@
 // Lightweight, interpretable supervised-learning brain for V2 paper-trade research.
 // It never authorizes or changes production LONG/SHORT decisions.
-const FEATURE_SCHEMA="v2-brain-features-3";
+const FEATURE_SCHEMA="v2-brain-features-4";
 // Promote only after a larger, balanced, chronological evidence set.
 const MIN_TRAINING_SAMPLES=400;
 const MIN_PER_CLASS=120;
@@ -57,6 +57,26 @@ export function brainFeatures(record){
     out.push(sign(x.supertrend)*dir);
     out.push((Number(x.ichimokuBull===true)-Number(x.ichimokuBear===true))*dir);
     out.push((Number(x.bull===true)-Number(x.bear===true))*dir);
+    // Trader-intelligence features. Missing exchange feeds are explicitly masked;
+    // OHLCV signed-volume remains a proxy and is not confused with real trade delta.
+    const ti=x.traderIntelligence||{},c=ti.candle||{},st=ti.structure||{},im=ti.imbalance||{};
+    const vol=ti.volume||{},vlt=ti.volatility||{},exe=ti.execution||{},der=ti.derivatives||{},avail=ti.dataAvailability||{};
+    out.push(clamp(num(c.bodyPct),0,1),clamp(num(c.upperWickPct),0,1),clamp(num(c.lowerWickPct),0,1),clamp(num(c.closePosition),-1,1));
+    out.push(Number(c.bullishEngulfing===true),Number(c.bearishEngulfing===true),Number(c.bullishPin===true),Number(c.bearishPin===true),Number(c.insideBar===true),Number(c.outsideBar===true));
+    out.push((st.trend==="BULLISH"?1:st.trend==="BEARISH"?-1:0)*dir);
+    out.push((Number(st.higherHigh)-Number(st.lowerHigh))*dir,(Number(st.higherLow)-Number(st.lowerLow))*dir);
+    out.push((Number(st.bosBull)-Number(st.bosBear))*dir,(Number(st.chochBull)-Number(st.chochBear))*dir);
+    out.push((Number(st.liquiditySweepLow)-Number(st.liquiditySweepHigh))*dir);
+    out.push(Number(st.equalHighs),Number(st.equalLows));
+    out.push((Number(im.bullishFvg)-Number(im.bearishFvg))*dir,clamp(num(im.fvgSizePct),0,5));
+    out.push(clamp(num(vol.relativeVolume)/3,0,3),clamp(num(vol.volumePressureProxy)*dir,-1,1),clamp(num(vol.obvSlope)*dir,-1,1));
+    out.push(avail.tradeDelta?clamp(num(vol.realDeltaPct)*dir,-1,1):0,Number(avail.tradeDelta===true));
+    out.push(clamp(num(vlt.atrPct),0,5),clamp(num(vlt.realizedVolPct),0,5),clamp(num(vlt.efficiencyRatio),0,1),clamp(num(vlt.rangePosition)*dir,-1,1));
+    out.push(clamp(num(exe.vwapDistancePct)*dir,-5,5),avail.orderbook?clamp(num(exe.orderbookImbalance)*dir,-1,1):0,Number(avail.orderbook===true));
+    out.push(avail.orderbook?clamp(num(exe.spreadPct),0,2):0);
+    out.push(avail.openInterest?clamp(num(der.oiChangePct)*dir,-10,10):0,Number(avail.openInterest===true));
+    out.push(avail.funding?clamp(num(der.fundingRate)*dir*10000,-10,10):0,Number(avail.funding===true));
+    out.push(avail.longShort?clamp((num(der.longRatio)-.5)*2*dir,-1,1):0,Number(avail.longShort===true));
   }
   const scores=snap.scoreBreakdown||{};
   for(const k of ["trend","structure","momentum","volume","multiTimeframe","regime"])out.push(clamp(num(scores[k])/25,0,1));
