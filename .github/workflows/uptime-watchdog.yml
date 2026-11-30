@@ -1,0 +1,49 @@
+name: Production uptime watchdog
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: production-uptime-watchdog
+  cancel-in-progress: false
+jobs:
+  production-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check Worker, Pages proxy, and scheduler heartbeat
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORKER="https://crypto-ai-market-worker.bolvalmanus.workers.dev"
+          PAGES="https://crypto-ai-market.pages.dev"
+          probe() {
+            local name="$1" url="$2" output="$3"
+            echo "Checking $name"
+            local code
+            code=$(curl --silent --show-error --location \
+              --connect-timeout 10 --max-time 25 \
+              --retry 3 --retry-delay 5 --retry-all-errors --retry-max-time 60 \
+              --output "$output" --write-out "%{http_code}" "$url")
+            echo "$name HTTP $code"
+            if [ "$code" != "200" ]; then
+              echo "::error::$name returned HTTP $code"
+              cat "$output" || true
+              exit 1
+            fi
+          }
+          probe "Direct Worker health" "$WORKER/health" /tmp/worker-health.json
+          jq -e '.ok == true and .service == "crypto-ai-market-worker" and .analysisKv == true' /tmp/worker-health.json >/dev/null
+          probe "Pages-to-Worker health proxy" "$PAGES/api/worker-health" /tmp/pages-worker-health.json
+          jq -e '.ok == true and .workerStatus == 200 and .worker.analysisKv == true' /tmp/pages-worker-health.json >/dev/null
+          probe "Direct scheduler heartbeat" "$WORKER/scheduler/heartbeat" /tmp/heartbeat.json
+          jq -e '.ok == true and .status == "OK" and .heartbeat.lastCompletedAt != null and .ageSeconds <= 420 and .staleAfterSeconds == 420' /tmp/heartbeat.json >/dev/null
+          probe "Pages scheduler heartbeat proxy" "$PAGES/api/scheduler-heartbeat" /tmp/pages-heartbeat.json
+          jq -e '.ok == true and .status == "OK" and .heartbeat.lastCompletedAt != null and .ageSeconds <= 420' /tmp/pages-heartbeat.json >/dev/null
+          probe "Observations API" "$PAGES/api/observations?days=5&watchdog=$(date +%s)" /tmp/observations.json
+          jq -e '.summary24h.total != null and (.records24h | type == "array")' /tmp/observations.json >/dev/null
+          echo "All production uptime checks passed."
+          jq '{timestamp,analysisKv,routes}' /tmp/worker-health.json
+          jq '{status,ageSeconds,staleAfterSeconds,lastCompletedAt:.heartbeat.lastCompletedAt,successfulAnalyses:.heartbeat.successfulAnalyses,failedAnalyses:.heartbeat.failedAnalyses,marketFetchErrors:.heartbeat.marketFetchErrors}' /tmp/heartbeat.json
