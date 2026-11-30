@@ -47,6 +47,8 @@ jobs:
           jq -e '.mode == "SHADOW_ONLY" and .liveDecisionImpact == false and
             (.status.status | type == "string") and .status.status != "TRAINING_ERROR" and
             .status.modelSchema == "v2-brain-features-3" and
+            .status.maximumTrainingSamples == 1200 and
+            .historicalBackfill.targetLabels == 1200 and
             (.scanDiagnostics.errors | type == "array") and
             (.historicalBackfill.status | type == "string") and
             (.ledger.scanErrors >= 0) and
