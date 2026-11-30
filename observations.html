@@ -1,44 +1,80 @@
 <!doctype html>
 <html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080e1b"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><title>দৈনিক সিদ্ধান্ত পর্যবেক্ষণ</title>
 <style>
-:root{color-scheme:dark;--bg:#080e1b;--panel:#111e32;--line:#304966;--muted:#a6b5ca;--text:#f4f7ff;--green:#35d6a0;--red:#ff7185;--amber:#f5c768}
+:root{color-scheme:dark;--bg:#080e1b;--panel:#111e32;--tile:#152943;--line:#304966;--muted:#a6b5ca;--text:#f4f7ff;--green:#35d6a0;--red:#ff7185;--amber:#f5c768}
 *{box-sizing:border-box}body{margin:0 auto;padding:12px;max-width:820px;background:radial-gradient(ellipse at 50% 0,#142b4c 0,transparent 42%),var(--bg);color:var(--text);font:15px/1.5 system-ui}
 .card{background:linear-gradient(145deg,#142238,#101b2d);border:1px solid var(--line);border-radius:20px;padding:17px;margin:12px 0}
 a{color:#9bcaff;text-decoration:none}.back{display:block;margin-bottom:12px}h1{font-size:clamp(22px,5vw,29px);margin:4px 0 8px;line-height:1.3}h2{font-size:20px;margin:0 0 14px}.muted{color:var(--muted);font-size:14px}
-.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-button{font:inherit;font-weight:700;color:#e8f1ff;cursor:pointer}
-.refresh,.nav{border:1px solid #75b5ff;background:#2365ad;border-radius:12px;padding:10px 14px;white-space:nowrap}
-.datebar{display:flex;align-items:center;gap:8px;margin:16px 0 10px}.datebar input{min-width:0;flex:1;background:#0e1a2a;color:#fff;border:1px solid #52749b;border-radius:11px;padding:11px;font:inherit}
-.nav{padding:10px 13px}.nav:disabled{opacity:.35;cursor:not-allowed}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px}button{font:inherit;font-weight:700;color:#e8f1ff;cursor:pointer}
+.refresh{border:1px solid #75b5ff;background:#2365ad;border-radius:12px;padding:10px 14px;white-space:nowrap}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-.stat{border:1px solid #365372;border-radius:15px;background:#152943;padding:12px;text-align:left;min-width:0;min-height:84px}
-.stat span{display:block;font-size:13px;color:#b5c5da}.stat b{display:block;font-size:30px;line-height:1.2;margin-top:5px}
-.stat.long b,.good{color:var(--green)}.stat.short b,.bad{color:var(--red)}.pending{color:var(--amber)}
+.stat{border:1px solid #365372;border-radius:15px;background:var(--tile);padding:12px;text-align:left;min-width:0;white-space:normal;min-height:84px}
+.stat.active{outline:2px solid #8bc2ff;background:#1d3d60}.stat span{display:block;font-size:13px;color:#b5c5da}.stat b{display:block;font-size:30px;line-height:1.2;margin-top:5px}
+.stat.long b,.stat.good b{color:var(--green)}.stat.short b,.stat.bad b{color:var(--red)}.stat.wait b{color:var(--amber)}
+.listhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:14px 0 10px}.pill{border:1px solid #405a79;background:#182b43;border-radius:20px;padding:4px 9px;color:#cbd9ea;font-size:12px}
 .item{background:#0e1a2a;border:1px solid #2d4562;border-radius:13px;padding:11px 12px;margin:9px 0}
 .itemtop{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-weight:750}.time{color:#b4c5dc;font-size:13px;font-variant-numeric:tabular-nums}.coin,.tf{border:1px solid #405a79;background:#182b43;border-radius:20px;padding:2px 8px;font-size:12px;color:#d2e0f2}
-.long{color:var(--green)}.short{color:var(--red)}.detail{font-size:13px;color:#c3d1e4;margin-top:6px}.result{margin-top:7px;padding-top:7px;border-top:1px solid #293d56;font-size:13px}
-.empty{color:var(--muted);padding:15px 0}.foot{color:var(--muted);font-size:12px;padding:3px 4px 22px}
-@media(min-width:620px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.card{padding:21px}}
+.long,.correct{color:var(--green)}.short,.wrong{color:var(--red)}.pending{color:var(--amber)}
+.detail{font-size:13px;color:#c3d1e4;margin-top:6px}.result{margin-top:7px;padding-top:7px;border-top:1px solid #293d56;font-size:13px}
+@media(min-width:620px){.grid{grid-template-columns:repeat(5,minmax(0,1fr))}.card{padding:21px}.stat{min-height:95px}}
 </style></head><body>
-<header class="card"><a class="back" href="/">← BTC / SOL মার্কেটে ফিরে যান</a><div class="head"><div><h1>দৈনিক সিদ্ধান্ত পর্যবেক্ষণ</h1><div class="muted">BTC ও SOL · শুধু LONG / SHORT · নির্বাচিত দিনের সম্পূর্ণ বিবরণ</div></div><button class="refresh" onclick="load()">রিফ্রেশ</button></div>
-<p class="muted">একবারে শুধু একটি তারিখের তথ্য লোড হবে। তারিখ পরিবর্তন করলে সেই দিনের সিদ্ধান্ত ও ফলাফল দেখাবে। প্রতিটি দিনের তথ্য আলাদা করে সংরক্ষিত থাকবে ৪৫ দিন।</p>
-<div class="datebar"><button class="nav" id="prev" onclick="shiftDay(-1)" aria-label="আগের দিন">‹</button><input id="date" type="date" onchange="load()" aria-label="তারিখ নির্বাচন"><button class="nav" id="next" onclick="shiftDay(1)" aria-label="পরের দিন">›</button></div>
-<div class="muted" id="stamp">তথ্য লোড হচ্ছে…</div></header>
-<section class="card"><h2 id="dayTitle">নির্বাচিত দিনের হিসাব</h2><div class="grid" id="stats"></div><div class="head" style="margin-top:18px"><b>সিদ্ধান্তের বিস্তারিত</b><span class="muted" id="count">০টি</span></div><div id="records"></div></section>
-<div class="foot">সময় মস্কো সময় (UTC+3)। সঠিক/ভুল কেবল সময় পূর্ণ হয়ে ফল যাচাই হওয়া সিদ্ধান্তে গণনা করা হয়।</div>
+<header class="card"><a class="back" href="/">← BTC / SOL মার্কেটে ফিরে যান</a><div class="head"><div><h1>দৈনিক সিদ্ধান্ত পর্যবেক্ষণ</h1><div class="muted">BTC ও SOL · LONG / SHORT · নির্বাচিত দিনের সম্পূর্ণ বিশ্লেষণ</div></div><button class="refresh" onclick="load()">রিফ্রেশ</button></div><p class="muted">শুধু সম্পন্ন LONG ও SHORT সিদ্ধান্ত এই দিনের তালিকায় জমা হবে। ফল যাচাই হলে ফলাফলও দেখাবে। তারিখ পরিবর্তন করে অন্য দিনের তালিকা দেখুন।</p><div class="head" style="justify-content:flex-start;gap:8px;margin-top:12px"><button class="refresh" id="prevDay" onclick="shiftDay(-1)" aria-label="আগের দিন">‹</button><input id="selectedDate" type="date" aria-label="তারিখ নির্বাচন" onchange="load()" style="background:#0e1a2a;color:#f4f7ff;border:1px solid #405a79;border-radius:12px;padding:10px;font:inherit;min-width:0;max-width:210px"><button class="refresh" id="nextDay" onclick="shiftDay(1)" aria-label="পরের দিন">›</button></div><div class="muted" id="stamp">তথ্য লোড হচ্ছে…</div></header>
+<section class="card"><h2 id="dayHeading">নির্বাচিত দিনের হিসাব · সিদ্ধান্তের ধরন অনুযায়ী</h2><div class="grid" id="stats"></div><div class="listhead"><b id="listTitle">সব সিদ্ধান্তের বিস্তারিত</b><span class="pill" id="count">০টি</span></div><div id="records"></div></section>
+
+<div class="foot">সময় মস্কো সময় (UTC+3)। প্রতিটি সিদ্ধান্তে দেখানো USD হলো সিদ্ধান্তের সময় BTC/SOL-এর বাজারদর; এটি ট্রেডে বিনিয়োগ করা মোট ডলার নয়, কারণ পজিশনের আলাদা পরিমাণ সংরক্ষিত নেই। সঠিক/ভুল কেবল সময় পূর্ণ হয়ে যাচাই হওয়া সিদ্ধান্তে গণনা করা হয়।</div>
 <script>
+let data=null,active="ALL";
 const $=id=>document.getElementById(id);
 const fmt=n=>n===null||n===undefined||!Number.isFinite(Number(n))?"—":Number(n).toLocaleString("en-US",{maximumFractionDigits:2});
-const today=()=>{const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());return p.find(x=>x.type==="year").value+"-"+p.find(x=>x.type==="month").value+"-"+p.find(x=>x.type==="day").value};
-const shift=(value,amount)=>{const [y,m,d]=value.split("-").map(Number);return new Date(Date.UTC(y,m-1,d+amount)).toISOString().slice(0,10)};
-const maxDate=today(),minDate=shift(maxDate,-44);
-const $date=$("date");$date.max=maxDate;$date.min=minDate;$date.value=maxDate;
-function updateNav(){ $("prev").disabled=$date.value<=minDate;$("next").disabled=$date.value>=maxDate; }
-function shiftDay(n){const next=shift($date.value,n);if(next>=minDate&&next<=maxDate){$date.value=next;load();}}
+const labels={ALL:"সব সিদ্ধান্ত",BTC_LONG:"BTC LONG",BTC_SHORT:"BTC SHORT",SOL_LONG:"SOL LONG",SOL_SHORT:"SOL SHORT",LONG:"সব LONG",SHORT:"সব SHORT",CORRECT:"সঠিক সিদ্ধান্ত",WRONG:"ভুল সিদ্ধান্ত",PENDING:"অপেক্ষমাণ"};
+function moscowToday(){const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());return p.find(x=>x.type==="year").value+"-"+p.find(x=>x.type==="month").value+"-"+p.find(x=>x.type==="day").value}
+function shiftDate(value,n){const [y,m,d]=value.split("-").map(Number);return new Date(Date.UTC(y,m-1,d+n)).toISOString().slice(0,10)}
+const today=moscowToday(),minDate=shiftDate(today,-44);
+$("selectedDate").max=today;$("selectedDate").min=minDate;$("selectedDate").value=today;
+function updateDateButtons(){const d=$("selectedDate").value;$("prevDay").disabled=d<=minDate;$("nextDay").disabled=d>=today}
+function shiftDay(n){const d=shiftDate($("selectedDate").value,n);if(d>=minDate&&d<=today){$("selectedDate").value=d;load()}}
+function buttons(s){
+ const a=[["মোট সিদ্ধান্ত",s.total??0,"ALL",""],["BTC · LONG",s.btcLong??0,"BTC_LONG","long"],["BTC · SHORT",s.btcShort??0,"BTC_SHORT","short"],["SOL · LONG",s.solLong??0,"SOL_LONG","long"],["SOL · SHORT",s.solShort??0,"SOL_SHORT","short"],["মোট LONG",s.long??0,"LONG","long"],["মোট SHORT",s.short??0,"SHORT","short"],["সঠিক সিদ্ধান্ত",s.correct??0,"CORRECT","good"],["ভুল সিদ্ধান্ত",s.wrong??0,"WRONG","bad"],["অপেক্ষমাণ",s.pending??0,"PENDING","wait"]];
+ $("stats").innerHTML=a.map(([n,v,k,c])=>'<button class="stat '+c+(active===k?' active':'')+'" onclick="choose(\''+k+'\')"><span>'+n+'</span><b>'+fmt(v)+'</b></button>').join("");
+}
 function time(v){return new Date(v).toLocaleString("bn-BD",{timeZone:"Europe/Moscow",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true})+" MSK"}
-function statusFor(o){return ({CORRECT:["সঠিক","good"],WRONG:["ভুল","bad"],PENDING:["ফল অপেক্ষমাণ","pending"],NEUTRAL:["নিরপেক্ষ","pending"],UNVERIFIED:["যাচাই অনির্ভরযোগ্য","pending"]})[o]||["ফল অপেক্ষমাণ","pending"]}
-function recordCard(r){const st=statusFor(r.outcome);return '<article class="item"><div class="itemtop"><span class="time">'+time(r.decidedAt)+'</span><span class="coin">'+r.symbol+'</span><span class="tf">'+r.timeframe+'</span><b class="'+(r.decision==="LONG"?"long":"short")+'">'+r.decision+'</b><span class="'+st[1]+'">'+st[0]+'</span></div><div class="detail">সিদ্ধান্তের সময় বাজারদর: <b>$'+fmt(r.entryPrice)+'</b> · '+fmt(r.durationMinutes)+' মিনিট · আত্মবিশ্বাস: '+fmt(r.confidenceScore)+'</div>'+(r.pnlPct!==null&&r.pnlPct!==undefined?'<div class="result">ফল পরিবর্তন: '+fmt(r.pnlPct)+'%'+(r.exitPrice?' · শেষ দাম: $'+fmt(r.exitPrice):'')+'</div>':'')+(r.reason?'<div class="detail">কারণ: '+String(r.reason).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))+'</div>':'')+'</article>'}
-function render(d){const s=d.summary||{};const cards=[["মোট সিদ্ধান্ত",s.total||0,""],["LONG",s.long||0,"long"],["SHORT",s.short||0,"short"],["সঠিক সিদ্ধান্ত",s.correct||0,"good"],["ভুল সিদ্ধান্ত",s.wrong||0,"bad"],["ফল অপেক্ষমাণ",s.pending||0,"pending"]];$("stats").innerHTML=cards.map(([n,v,c])=>'<div class="stat '+c+'"><span>'+n+'</span><b>'+fmt(v)+'</b></div>').join("");const rows=Array.isArray(d.records)?d.records:[];$("count").textContent=rows.length+"টি";$("records").innerHTML=rows.length?rows.map(recordCard).join(""):'<div class="empty">এই তারিখে এখনো কোনো LONG বা SHORT সিদ্ধান্ত সংরক্ষিত হয়নি। নতুন সম্পন্ন সিদ্ধান্ত হলে এই দিনের তালিকায় স্বয়ংক্রিয়ভাবে যুক্ত হবে।</div>';$("dayTitle").textContent=new Date(d.date+"T12:00:00+03:00").toLocaleDateString("bn-BD",{timeZone:"Europe/Moscow",weekday:"long",day:"numeric",month:"long",year:"numeric"})+" · দৈনিক হিসাব";}
-async function load(){const date=$date.value;updateNav();$("stamp").textContent="নির্বাচিত দিনের তথ্য আনা হচ্ছে…";$("records").innerHTML='<div class="empty">লোড হচ্ছে…</div>';try{const r=await fetch("/api/observations?date="+encodeURIComponent(date)+"&rev=14",{cache:"no-store",headers:{"Cache-Control":"no-cache"}});const d=await r.json();if(!r.ok)throw Error((d.error||"তথ্য পাওয়া যায়নি")+(d.details?" · "+d.details:""));if(d.date!==date||!d.summary||!Array.isArray(d.records))throw Error("সার্ভারের ডেটার ফরম্যাট সঠিক নয়");render(d);$("stamp").textContent="সর্বশেষ আপডেট: "+new Date(d.generatedAt).toLocaleString("bn-BD",{timeZone:"Europe/Moscow"})+" · এক দিনের তথ্য · ৪৫ দিনের মধ্যে নির্বাচনযোগ্য";}catch(e){$("stats").innerHTML="";$("count").textContent="—";$("records").innerHTML='<div class="empty">সার্ভার থেকে তথ্য পাওয়া যায়নি: '+String(e.message).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))+'</div>';$("stamp").textContent="তথ্য লোড ব্যর্থ";}}
+function statusFor(outcome){return ({CORRECT:["সঠিক","correct"],WRONG:["ভুল","wrong"],PENDING:["অপেক্ষমাণ","pending"],NEUTRAL:["নিরপেক্ষ","pending"],UNVERIFIED:["যাচাই অনির্ভরযোগ্য","pending"]})[outcome]||["অপেক্ষমাণ","pending"]}
+function recordCard(r){
+ const st=statusFor(r.outcome);
+ return '<article class="item"><div class="itemtop"><span class="time">'+time(r.decidedAt)+'</span><span class="coin">'+r.symbol+'</span><span class="tf">'+r.timeframe+'</span><b class="'+(r.decision==="LONG"?"long":"short")+'">'+r.decision+'</b><span class="'+st[1]+'">'+st[0]+'</span></div><div class="detail">সিদ্ধান্তের সময় USD বাজারদর: <b>$'+fmt(r.entryPrice)+'</b> · '+fmt(r.durationMinutes)+' মিনিট · আত্মবিশ্বাস: '+fmt(r.confidenceScore)+'</div>'+(r.pnlPct!==null&&r.pnlPct!==undefined?'<div class="result">ফল পরিবর্তন: '+fmt(r.pnlPct)+'%'+(r.exitPrice?' · শেষ দাম: $'+fmt(r.exitPrice):'')+'</div>':'')+(r.reason?'<div class="detail">কারণ: '+String(r.reason).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))+'</div>':'')+'</article>';
+}
+function render(){
+ const s=data.summary;buttons(s);
+ const all=data.records||[];let rows=all;
+ if(active==="BTC_LONG")rows=all.filter(r=>r.symbol==="BTC"&&r.decision==="LONG");
+ else if(active==="BTC_SHORT")rows=all.filter(r=>r.symbol==="BTC"&&r.decision==="SHORT");
+ else if(active==="SOL_LONG")rows=all.filter(r=>r.symbol==="SOL"&&r.decision==="LONG");
+ else if(active==="SOL_SHORT")rows=all.filter(r=>r.symbol==="SOL"&&r.decision==="SHORT");
+ else if(active==="LONG"||active==="SHORT")rows=all.filter(r=>r.decision===active);
+ else if(active==="PENDING")rows=all.filter(r=>!["CORRECT","WRONG","NEUTRAL","UNVERIFIED"].includes(r.outcome)||r.outcome==="PENDING");
+ else if(active!=="ALL")rows=all.filter(r=>r.outcome===active);
+ $("listTitle").textContent=labels[active];$("count").textContent=rows.length+"টি";
+ $("records").innerHTML=rows.length?rows.slice().sort((a,b)=>Date.parse(b.decidedAt)-Date.parse(a.decidedAt)).map(recordCard).join(""):'<div class="empty">এই তারিখে কোনো LONG বা SHORT সিদ্ধান্ত সংরক্ষিত হয়নি।</div>';
+ const d=new Date(data.date+"T12:00:00+03:00");
+ $("dayHeading").textContent=d.toLocaleDateString("bn-BD",{timeZone:"Europe/Moscow",day:"numeric",month:"long",year:"numeric"})+" · দৈনিক হিসাব";
+}
+function choose(k){active=k;if(data)render()}
+function renderUnavailable(message){
+ const empty={total:0,btcLong:0,btcShort:0,solLong:0,solShort:0,long:0,short:0,correct:0,wrong:0,pending:0};
+ buttons(empty);$("listTitle").textContent=labels[active];$("count").textContent="০টি";
+ $("records").innerHTML='<div class="empty">'+(message||"এই তারিখে কোনো LONG বা SHORT সিদ্ধান্ত সংরক্ষিত হয়নি।")+'</div>';
+}
+async function load(){
+ const date=$("selectedDate").value;updateDateButtons();
+ $("stamp").textContent="নির্বাচিত দিনের তথ্য আনা হচ্ছে…";
+ $("records").innerHTML='<div class="empty">তথ্য লোড হচ্ছে…</div>';
+ try{
+  const r=await fetch("/api/observations?date="+encodeURIComponent(date)+"&rev=15",{cache:"no-store",headers:{"Cache-Control":"no-cache"}});
+  const d=await r.json();if(!r.ok)throw Error((d.error||"তথ্য পাওয়া যায়নি")+(d.details?" · "+d.details:""));
+  if(d.date!==date||!d.summary||!Array.isArray(d.records))throw Error("সার্ভারের ডেটার ফরম্যাট সঠিক নয়");
+  data=d;render();
+  $("stamp").textContent="সর্বশেষ আপডেট: "+new Date(d.generatedAt).toLocaleString("bn-BD",{timeZone:"Europe/Moscow"})+" · শুধু নির্বাচিত দিনের তালিকা";
+ }catch(e){data=null;renderUnavailable("সার্ভার থেকে তথ্য পাওয়া যায়নি: "+e.message);$("stamp").textContent="তথ্য লোড ব্যর্থ: "+e.message}
+}
 load();setInterval(load,60000);
 </script></body></html>

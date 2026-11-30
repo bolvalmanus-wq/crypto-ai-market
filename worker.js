@@ -1819,7 +1819,12 @@ export default {
         const payload={
           date,generatedAt:new Date().toISOString(),timezone:"Europe/Moscow",retentionDays:45,
           summary:{
-            total:records.length,long:records.filter(r=>r.decision==="LONG").length,
+            total:records.length,
+            btcLong:records.filter(r=>r.symbol==="BTC"&&r.decision==="LONG").length,
+            btcShort:records.filter(r=>r.symbol==="BTC"&&r.decision==="SHORT").length,
+            solLong:records.filter(r=>r.symbol==="SOL"&&r.decision==="LONG").length,
+            solShort:records.filter(r=>r.symbol==="SOL"&&r.decision==="SHORT").length,
+            long:records.filter(r=>r.decision==="LONG").length,
             short:records.filter(r=>r.decision==="SHORT").length,
             correct:done.filter(r=>r.outcome==="CORRECT").length,
             wrong:done.filter(r=>r.outcome==="WRONG").length,
