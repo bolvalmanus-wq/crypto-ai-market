@@ -102,6 +102,24 @@ function metrics(rows,labels,model){
   const logLoss=probs.reduce((a,p,i)=>a-(labels[i]?Math.log(Math.max(1e-8,p)):Math.log(Math.max(1e-8,1-p))),0)/labels.length;
   const prevalence=positives/labels.length;
   const baselineLogLoss=-(prevalence*Math.log(Math.max(1e-8,prevalence))+(1-prevalence)*Math.log(Math.max(1e-8,1-prevalence)));
+  const baselineBrier=prevalence*(1-prevalence);
+  const calibrationBins=Array.from({length:5},(_,bin)=>{
+    const indexes=probs.map((p,i)=>p>=bin*.2&&(bin===4?p<=1:p<(bin+1)*.2)?i:-1).filter(i=>i>=0);
+    return {rangePct:[bin*20,(bin+1)*20],samples:indexes.length,
+      meanScorePct:indexes.length?Number((indexes.reduce((sum,i)=>sum+probs[i],0)/indexes.length*100).toFixed(1)):null,
+      observedCorrectPct:indexes.length?Number((indexes.reduce((sum,i)=>sum+labels[i],0)/indexes.length*100).toFixed(1)):null};
+  });
+  const groupedAccuracy=keyOf=>{
+    const groups={};
+    rows.forEach((row,i)=>{
+      const key=keyOf(row);if(!groups[key])groups[key]={samples:0,correct:0};
+      groups[key].samples++;if(pred[i]===labels[i])groups[key].correct++;
+    });
+    for(const group of Object.values(groups))group.accuracy=Number((group.correct/group.samples).toFixed(4));
+    return groups;
+  };
+  const bySymbol=groupedAccuracy(row=>row[1]===1?"SOL":"BTC");
+  const byTimeframe=groupedAccuracy(row=>row[3]===1?"4h":row[2]===1?"1h":"30m");
   const byDirection={};
   for(const [name,dir] of [["LONG",1],["SHORT",-1]]){
     const indexes=rows.map((row,i)=>row[0]===dir?i:-1).filter(i=>i>=0);
@@ -111,7 +129,11 @@ function metrics(rows,labels,model){
       byDirection[name]={samples:indexes.length,accuracy:Number((groupPred.filter((v,i)=>v===groupLabels[i]).length/indexes.length).toFixed(4)),correct:groupLabels.filter(x=>x===1).length,wrong:groupLabels.filter(x=>x===0).length};
     }else byDirection[name]={samples:0,accuracy:null,correct:0,wrong:0};
   }
-  return {samples:labels.length,accuracy:Number(accuracy.toFixed(4)),balancedAccuracy:Number(balancedAccuracy.toFixed(4)),brier:Number(brier.toFixed(4)),logLoss:Number(logLoss.toFixed(4)),baselineLogLoss:Number(baselineLogLoss.toFixed(4)),positive:positives,negative:negatives,byDirection};
+  return {samples:labels.length,accuracy:Number(accuracy.toFixed(4)),balancedAccuracy:Number(balancedAccuracy.toFixed(4)),
+    brier:Number(brier.toFixed(4)),baselineBrier:Number(baselineBrier.toFixed(4)),
+    brierImprovementPct:baselineBrier?Number(((baselineBrier-brier)/baselineBrier*100).toFixed(2)):0,
+    logLoss:Number(logLoss.toFixed(4)),baselineLogLoss:Number(baselineLogLoss.toFixed(4)),
+    calibrationBins,bySymbol,byTimeframe,positive:positives,negative:negatives,byDirection};
 }
 
 export function trainBrainModel(records,now=Date.now()){
@@ -149,15 +171,15 @@ export function trainBrainModel(records,now=Date.now()){
   }
   const validationFit=fit(train.map(x=>x.features),train.map(x=>x.label));
   const validation=metrics(valid.map(x=>x.features),valid.map(x=>x.label),validationFit);
-  const improves=validation.logLoss<validation.baselineLogLoss*.99;
+  const improves=validation.logLoss<validation.baselineLogLoss*.99&&validation.brier<validation.baselineBrier*.99;
   const bothDirectionsPass=["LONG","SHORT"].every(dir=>validation.byDirection[dir]?.samples>=MIN_VALIDATION_PER_DIRECTION&&validation.byDirection[dir]?.accuracy>=.52);
   const passes=validation.balancedAccuracy>=.55&&improves&&bothDirectionsPass;
   if(!passes){
-    return {status:{...base,status:"NOT_PROMOTED",validation,minimumBalancedAccuracy:.55,minimumDirectionalAccuracy:.52,message:"সময়-অনুযায়ী পরীক্ষায় সামগ্রিক এবং LONG/SHORT উভয় দিকেই উন্নতির প্রমাণ মেলেনি; মডেল সক্রিয় করা হবে না"},model:null};
+    return {status:{...base,status:"NOT_PROMOTED",validation,minimumBalancedAccuracy:.55,minimumDirectionalAccuracy:.52,minimumLogLossImprovementPct:1,minimumBrierImprovementPct:1,message:"সময়-অনুযায়ী পরীক্ষায় balanced accuracy, LONG/SHORT এবং log-loss/Brier—সব মানে উন্নতির প্রমাণ মেলেনি; মডেল সক্রিয় করা হবে না"},model:null};
   }
   const finalFit=fit(usable.map(x=>x.features),usable.map(x=>x.label));
   return {
-    status:{...base,status:"SHADOW_MODEL_READY",validation,trainingSamples:train.length,validationSamples:valid.length,minimumBalancedAccuracy:.55,minimumDirectionalAccuracy:.52,targetPrecisionPct:80,message:"সময়-অনুযায়ী পরীক্ষায় সামগ্রিক এবং LONG/SHORT উভয় দিকের ন্যূনতম মান পাস; মডেল শুধু shadow বিশ্লেষণে ব্যবহৃত হবে, ৮০% লক্ষ্য নিশ্চয়তা নয়"},
+    status:{...base,status:"SHADOW_MODEL_READY",validation,trainingSamples:train.length,validationSamples:valid.length,minimumBalancedAccuracy:.55,minimumDirectionalAccuracy:.52,minimumLogLossImprovementPct:1,minimumBrierImprovementPct:1,targetPrecisionPct:80,message:"সময়-অনুযায়ী পরীক্ষায় balanced accuracy, LONG/SHORT এবং log-loss/Brier—সব ন্যূনতম মান পাস; মডেল শুধু shadow বিশ্লেষণে ব্যবহৃত হবে, ৮০% লক্ষ্য নিশ্চয়তা নয়"},
     model:{schema:FEATURE_SCHEMA,trainedAt:new Date(now).toISOString(),samples:usable.length,means:finalFit.means,scales:finalFit.scales,weights:finalFit.weights,validation}
   };
 }
