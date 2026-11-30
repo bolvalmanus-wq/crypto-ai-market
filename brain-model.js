@@ -1,6 +1,7 @@
 // Lightweight, interpretable supervised-learning brain for V2 paper-trade research.
 // It never authorizes or changes production LONG/SHORT decisions.
-const FEATURE_SCHEMA="v2-brain-features-5";
+const FEATURE_SCHEMA="v2-brain-features-6";
+const MODEL_SYMBOLS=["BTC","ETH","SOL","XRP"];
 // Promote only after a larger, balanced, chronological evidence set.
 const MIN_TRAINING_SAMPLES=400;
 const MIN_PER_CLASS=120;
@@ -15,6 +16,7 @@ const sign=(x)=>x==="UP"?1:x==="DOWN"?-1:x===true?1:x===false?-1:0;
 
 export function brainFeatures(record){
   const snap=record?.featureSnapshot;
+  if(!MODEL_SYMBOLS.includes(record?.symbol))return null;
   if(snap?.schema!=="v2-shadow-features-1")return null;
   // v4 is trained only on snapshots enriched with the new trader-intelligence layer.
   const requiredFrames=["4h","1h","30m","entry"];
@@ -105,6 +107,8 @@ export function brainFeatures(record){
   }
   const scores=snap.scoreBreakdown||{};
   for(const k of ["trend","structure","momentum","volume","multiTimeframe","regime"])out.push(clamp(num(scores[k])/25,0,1));
+  // Explicit asset identity prevents ETH/XRP features from being learned as BTC.
+  out.push(...MODEL_SYMBOLS.map(symbol=>record.symbol===symbol?1:0));
   return out;
 }
 
@@ -163,7 +167,7 @@ function metrics(rows,labels,model){
     for(const group of Object.values(groups))group.accuracy=Number((group.correct/group.samples).toFixed(4));
     return groups;
   };
-  const bySymbol=groupedAccuracy(row=>row[1]===1?"SOL":"BTC");
+  const bySymbol=groupedAccuracy(row=>MODEL_SYMBOLS.find((symbol,index)=>row[row.length-MODEL_SYMBOLS.length+index]===1)||"OTHER");
   const byTimeframe=groupedAccuracy(row=>row[3]===1?"4h":row[2]===1?"1h":"30m");
   const byDirection={};
   for(const [name,dir] of [["LONG",1],["SHORT",-1]]){
