@@ -6,7 +6,7 @@ import { requestGeminiShadowReview } from "./gemini-shadow-review.js";
 import { forecastWithGoogleTimesFM } from "./timesfm-bigquery.js";
 import { shouldPersistSchedulerHeartbeat, SCHEDULER_HEARTBEAT_STALE_AFTER_SECONDS } from "./scheduler-heartbeat.js";
 import { runHistoricalBrainBackfill } from "./historical-brain-backfill.js";
-import { evaluateLiveBrainGate } from "./live-brain-gate.js";
+import { evaluateLiveBrainGate, isValidatedLiveBrain } from "./live-brain-gate.js";
 import { shouldCheckSchedulerCatchup } from "./scheduler-catchup.js";
 import { onRequestGet as fetchMarketResponse } from "./functions/api/market.js";
 const PAGE_URL = "https://crypto-ai-market.pages.dev";
@@ -1613,7 +1613,7 @@ export default {
       const historicalError=await env.ANALYSIS_KV.get("brain:history:last-error","json");
       const latestDiagnostic=await env.ANALYSIS_KV.get("brain:last-diagnostic-scan","json");
       if(!scanDiagnostics.attempted&&latestDiagnostic?.results)scanDiagnostics={attempted:false,results:latestDiagnostic.results,errors:latestDiagnostic.results.filter(x=>!x.ok),lastAttemptAt:latestDiagnostic.startedAt};
-      return Response.json({status,modelAvailable:!!model,modelTrainedAt:model?.trainedAt||null,modelSamples:model?.samples||0,mode:"SHADOW_ONLY",liveDecisionImpact:false,historicalBackfill,historicalBootstrap,historicalError:historicalError||null,liveBrainIntegration:{mode:"VALIDATION_GATED_VETO_ONLY",liveDecisionImpact:!!(model&&status?.status==="SHADOW_MODEL_READY"),modelValidated:status?.status==="SHADOW_MODEL_READY",canCreateSignal:false,canPlaceOrders:false},scanDiagnostics,ledger,directionalAudit},{headers:{"Cache-Control":"no-store"}});
+      return Response.json({status,modelAvailable:!!model,modelTrainedAt:model?.trainedAt||null,modelSamples:model?.samples||0,mode:"SHADOW_ONLY",liveDecisionImpact:false,historicalBackfill,historicalBootstrap,historicalError:historicalError||null,liveBrainIntegration:{mode:"VALIDATION_GATED_VETO_ONLY",liveDecisionImpact:isValidatedLiveBrain(model),modelValidated:isValidatedLiveBrain(model),canCreateSignal:false,canPlaceOrders:false},scanDiagnostics,ledger,directionalAudit},{headers:{"Cache-Control":"no-store"}});
     }
     if (request.method === "GET" && url.pathname === "/scheduler/heartbeat") {
       if (!env.ANALYSIS_KV) return Response.json({ ok:false, status:"UNAVAILABLE", error:"ANALYSIS_KV binding is missing" }, { status:503, headers:{"Cache-Control":"no-store"} });
