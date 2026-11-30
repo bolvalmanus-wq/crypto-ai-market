@@ -47,7 +47,7 @@ jobs:
           probe "V2 shadow brain status" "$WORKER/brain/status" /tmp/brain-status.json
           jq -e '.mode == "SHADOW_ONLY" and .liveDecisionImpact == false and
             (.status.status | type == "string") and .status.status != "TRAINING_ERROR" and
-            .status.modelSchema == "v2-brain-features-3" and
+            .status.modelSchema == "v2-brain-features-4" and
             .status.maximumTrainingSamples == 4000 and
             .historicalBackfill.targetLabels == 4000 and
             (.scanDiagnostics.errors | type == "array") and
