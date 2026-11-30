@@ -2,6 +2,7 @@
 // This module never places orders and never changes the legacy decision.
 import { predictBrainModel } from "./brain-model.js";
 import { runAICouncil } from "./ai-council.js";
+import { extractTraderIntelligence } from "./trader-intelligence.js";
 const FRAMES = { "30m":1800000,"1h":3600000,"4h":14400000 };
 const clamp=(x,a=0,b=100)=>Math.max(a,Math.min(b,x));
 const finite=x=>x!==null&&x!==undefined&&x!==""&&Number.isFinite(Number(x));
@@ -133,7 +134,7 @@ function strategyScores(x, regime){
     momentum:{direction:momentum,score:momentum?80:0,evidence:["ADX >= 25","EMA slope confirms direction","Supertrend and Ichimoku agree","RSI and VWAP confirm continuation","Relative volume >= 0.7"]}
   };
 }
-function featureRow(x){
+function featureRow(x,traderIntelligence=null){
   if(!x?.valid)return {valid:false,count:Number(x?.count)||0};
   const last=x.last||{};
   const range=Math.max(1e-12,Number(last.high)-Number(last.low));
@@ -151,6 +152,7 @@ function featureRow(x){
     closePosition:range?(2*Number(last.close)-Number(last.high)-Number(last.low))/range:0,
     candleBodyPct:x.price?(Number(last.close)-Number(last.open))/x.price*100:0,
     keltnerUpper:x.keltnerUpper,keltnerLower:x.keltnerLower,
+    traderIntelligence,
     ichimokuBull:x.ichimokuBull,ichimokuBear:x.ichimokuBear,supertrend:x.supertrend,
     donchianHigh:x.donchianHigh,donchianLow:x.donchianLow,bull:x.bull,bear:x.bear
   };
@@ -230,10 +232,10 @@ function evaluateV2({symbol,timeframe,data,market,now=Date.now(),accountEquity=n
     scoreBreakdown:scoreParts,
     spreadPct,
     frames:{
-      "4h":featureRow(s4),
-      "1h":featureRow(s1),
-      "30m":featureRow(s30),
-      entry:featureRow(se)
+      "4h":featureRow(s4,extractTraderIntelligence(four,data?.derivatives,market)),
+      "1h":featureRow(s1,extractTraderIntelligence(one,data?.derivatives,market)),
+      "30m":featureRow(s30,extractTraderIntelligence(thirty,data?.derivatives,market)),
+      entry:featureRow(se,extractTraderIntelligence(entry,data?.derivatives,market))
     }
   };
   const aiCouncil=runAICouncil(featureSnapshot);

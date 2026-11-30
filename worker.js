@@ -1439,7 +1439,7 @@ async function trainV2Brain(env){
     }while(cursor);
   }
   keys.sort((a,b)=>(Date.parse(b.metadata?.decidedAt||"")||0)-(Date.parse(a.metadata?.decidedAt||"")||0));
-  const selected=keys.slice(0,2000),records=[];
+  const selected=keys.slice(0,4000),records=[];
   for(let offset=0;offset<selected.length;offset+=50){
     const batch=await Promise.all(selected.slice(offset,offset+50).map(async item=>{
       try{return await env.ANALYSIS_KV.get(item.name,"json");}
@@ -1449,10 +1449,10 @@ async function trainV2Brain(env){
   }
   const trained=trainBrainModel(records,Date.now());
   const previous=await env.ANALYSIS_KV.get("brain:model:v1","json");
-  const previousCompatible=previous?.schema==="v2-brain-features-3";
+  const previousCompatible=previous?.schema==="v2-brain-features-4";
   if(previous&&!previousCompatible&&!trained.model)await env.ANALYSIS_KV.delete("brain:model:v1");
   const historicalRecords=selected.filter(x=>String(x.name).startsWith("v2history:")).length;
-  const status={...trained.status,modelSchema:"v2-brain-features-3",historicalRecords,
+  const status={...trained.status,modelSchema:"v2-brain-features-4",historicalRecords,
     activeModelAvailable:!!(trained.model||previousCompatible),
     activeModelTrainedAt:trained.model?.trainedAt||(previousCompatible?previous.trainedAt:null),
     recordsScanned:selected.length};
