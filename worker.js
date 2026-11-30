@@ -1573,7 +1573,7 @@ export default {
           status,
           heartbeat,
           ageSeconds,
-          staleAfterSeconds:180,
+          staleAfterSeconds:SCHEDULER_HEARTBEAT_STALE_AFTER_SECONDS,
           expectedCron:"* * * * *",
           checkedAt:new Date(now).toISOString()
         }, { status:stale?503:200, headers:{"Cache-Control":"no-store"} });
