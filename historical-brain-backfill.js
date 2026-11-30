@@ -191,7 +191,9 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
     if(!["LONG","SHORT"].includes(decision))continue;
     const direction=decision==="LONG"?1:-1,atr=Number(snapshot.frames?.entry?.atr);
     const labelled=classifyHistoricalOutcome({direction,entryPrice:bar.close,atr,futureBar:future});
-    if(labelled.outcome==="NEUTRAL"){newNeutral++;continue;}\n    if(labelled.outcome==="UNVERIFIED"){newUnverified++;continue;}\n    if(!["CORRECT","WRONG"].includes(labelled.outcome))continue;
+    if(labelled.outcome==="NEUTRAL"){newNeutral++;continue;}
+    if(labelled.outcome==="UNVERIFIED"){newUnverified++;continue;}
+    if(!["CORRECT","WRONG"].includes(labelled.outcome))continue;
     const id="BYBIT-HIST-V6:"+stream.symbol+":"+stream.timeframe+":"+bar.time,key="v2history:v6:"+id;
     if(await env.ANALYSIS_KV.get(key))continue;
     const record={id,system:"V2",paperMode:"HISTORICAL_REPLAY",historical:true,dataSource:"BYBIT_PUBLIC_LINEAR_KLINE",replaySchema:"bybit-v2-history-v6",
@@ -209,7 +211,9 @@ export async function runHistoricalBrainBackfill(env,evaluateV2,now=Date.now()){
   state.scanned=cursor;
   state.stored=Number(state.stored||0)+newStored;
   state.correct=Number(state.correct||0)+newCorrect;
-  state.wrong=Number(state.wrong||0)+newWrong;\n  state.neutral=Number(state.neutral||0)+newNeutral;\n  state.unverified=Number(state.unverified||0)+newUnverified;
+  state.wrong=Number(state.wrong||0)+newWrong;
+  state.neutral=Number(state.neutral||0)+newNeutral;
+  state.unverified=Number(state.unverified||0)+newUnverified;
   state.updatedAt=new Date(now).toISOString();
   if(state.stored>=TARGET_LABELS)state.status="COMPLETE";
   else if(cursor>=state.totalTicks)state.status=state.historyPages>=MAX_HISTORY_PAGES?"HISTORY_EXHAUSTED":"INSUFFICIENT_VERIFIED_SAMPLES";
