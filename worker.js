@@ -1565,7 +1565,7 @@ export default {
     if(request.method==="GET"&&url.pathname==="/brain/review"){
       if(!env.ANALYSIS_KV)return Response.json({error:"ANALYSIS_KV binding is missing"},{status:503});
       const date=url.searchParams.get("date");
-      const key=date&&/^\\d{4}-\\d{2}-\\d{2}$/.test(date)?"brain:daily-review:"+date:"brain:daily-review:latest";
+      const key=date&&/^\d{4}-\d{2}-\d{2}$/.test(date)?"brain:daily-review:"+date:"brain:daily-review:latest";
       const report=await env.ANALYSIS_KV.get(key,"json");
       return Response.json({available:!!report,report:report||null,mode:"RESEARCH_ONLY",liveDecisionImpact:false},
         {headers:{"Cache-Control":"no-store"}});
@@ -1786,7 +1786,7 @@ export default {
         // Read exactly one requested Moscow calendar day. Never scan the unbounded
         // legacy decision: namespace: that scan exhausted the account's daily KV list quota.
         const requested=String(url.searchParams.get("date")||"").trim();
-        const validDate=/^\\d{4}-\\d{2}-\\d{2}$/.test(requested);
+        const validDate=/^\d{4}-\d{2}-\d{2}$/.test(requested);
         const now=Date.now(), mskNow=new Date(now+3*3600000);
         const today=new Date(Date.UTC(mskNow.getUTCFullYear(),mskNow.getUTCMonth(),mskNow.getUTCDate())).toISOString().slice(0,10);
         const date=validDate?requested:today;
