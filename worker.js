@@ -1945,7 +1945,7 @@ export default {
     // Backfill a small number of historical V2 samples per tick. This is
     // isolated from live decisions and uses public Bybit linear-perpetual klines.
     try{
-      const backfill=scheduledDate.getUTCMinutes()%2===0?await runHistoricalBrainBackfill(env,evaluateV2,Date.now()):null;
+      const backfill=await runHistoricalBrainBackfill(env,evaluateV2,Date.now());
       if(backfill?.stored)console.log("Historical V2 brain backfill",{
         status:backfill.status,scanned:backfill.scanned,stored:backfill.stored,
         correct:backfill.correct,wrong:backfill.wrong,unverified:backfill.unverified
