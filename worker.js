@@ -1580,28 +1580,11 @@ export default {
           cursor=page.list_complete?undefined:page.cursor;
         }while(cursor);
       }catch(error){ledger.error=String(error);}
-      // Bootstrap the public historical replay from the status endpoint when the
-      // first Cron tick has not initialized it yet. This is research-only and
-      // never touches the production decision engine. A short lease prevents
-      // repeated dashboard/status requests from downloading the same history.
-      let historicalState=await env.ANALYSIS_KV.get("brain:history:state:v3","json");
-      let historicalBootstrap=null;
-      if(!historicalState||historicalState.status==="NOT_STARTED"){
-        const bootstrapKey="brain:history:bootstrap-lease";
-        const lease=await env.ANALYSIS_KV.get(bootstrapKey,"json");
-        if(!lease||Date.now()-Number(lease.startedAt||0)>3*60*1000){
-          const bootstrapLease={startedAt:Date.now(),source:"brain-status-bootstrap"};
-          await env.ANALYSIS_KV.put(bootstrapKey,JSON.stringify(bootstrapLease),{expirationTtl:180});
-          try{
-            const initialized=await runHistoricalBrainBackfill(env,evaluateV2,Date.now());
-            historicalBootstrap={status:initialized.status,stored:initialized.stored||0,scanned:initialized.scanned||0};
-          }catch(error){
-            historicalBootstrap={status:"BOOTSTRAP_ERROR",error:String(error?.message||error)};
-            console.warn("Historical brain bootstrap deferred; live decisions remain unaffected",String(error));
-          }
-          historicalState=await env.ANALYSIS_KV.get("brain:history:state:v3","json");
-        }else historicalBootstrap={status:"BOOTSTRAP_IN_PROGRESS",startedAt:lease.startedAt};
-      }
+      // Keep this endpoint read-only for historical data initialization. The
+      // one-minute Cron owns the potentially long Bybit download/replay so an
+      // HTTP status poll cannot hold a lease or compete with the scheduler.
+      const historicalState=await env.ANALYSIS_KV.get("brain:history:state:v3","json");
+      const historicalBootstrap={status:historicalState?"SCHEDULER_OWNED":"WAITING_FOR_CRON"};
       const historicalBackfill=historicalState?{
         status:historicalState.status,source:historicalState.source,fetchedAt:historicalState.fetchedAt,
         startedAt:historicalState.startedAt,totalTicks:historicalState.totalTicks,scanned:historicalState.scanned||0,
