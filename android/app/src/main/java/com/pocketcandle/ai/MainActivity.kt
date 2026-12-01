@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.net.Uri
 import android.view.Gravity
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -37,7 +38,7 @@ class MainActivity : Activity() {
             green.text = CaptureState.greenCandles.toString()
             red.text = CaptureState.redCandles.toString()
             forecast.text = if (!CaptureState.analysisEnabled) "AI বিশ্লেষণ বন্ধ · ভাসমান বাটনে START চাপো"
-                else "এখনো নির্ভরযোগ্য পূর্বাভাস চালু নয়\nচার্টের OHLC ও সময় শনাক্তকরণ যাচাই চলছে"
+                else CaptureState.analysisSummary + "\nএটি স্ক্রিন-ভিত্তিক পর্যবেক্ষণ; ব্রোকারের পূর্ণ OHLC ডেটা নয়"
             ui.postDelayed(this, 700)
         }
     }
@@ -57,6 +58,12 @@ class MainActivity : Activity() {
             addView(text("Pocket Candle AI", 25f, Color.WHITE, true))
             addView(text("YOUR PERSONAL CANDLE ANALYST", 10f, Color.rgb(143,164,190), false))
         }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.pocket_candle_logo)
+            contentDescription = "Pocket Candle AI logo"
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        header.addView(logo, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
         header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(pill("ANDROID 15", Color.rgb(22,76,62), Color.rgb(73,222,166)))
         page.addView(header)
@@ -66,10 +73,10 @@ class MainActivity : Activity() {
         page.addView(sectionTitle("LIVE CHART · SCREEN CAPTURE"))
         chart = CandleChartView(this)
         page.addView(card().apply { addView(chart, LinearLayout.LayoutParams(-1, dp(245))) }, margin(0,8,0,14))
-        page.addView(sectionTitle("ক্যান্ডেল পর্যবেক্ষণ"))
+        page.addView(sectionTitle("লাইভ ফ্রেমে ক্যান্ডেল শনাক্তকরণ"))
         val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         detected = text("0",25f,Color.WHITE,true); green = text("0",25f,Color.rgb(52,211,153),true); red = text("0",25f,Color.rgb(248,105,112),true)
-        stats.addView(statCard("শনাক্ত",detected),LinearLayout.LayoutParams(0,dp(82),1f).apply{marginEnd=dp(6)})
+        stats.addView(statCard("এই ফ্রেমে",detected),LinearLayout.LayoutParams(0,dp(82),1f).apply{marginEnd=dp(6)})
         stats.addView(statCard("সবুজ",green),LinearLayout.LayoutParams(0,dp(82),1f).apply{marginEnd=dp(6)})
         stats.addView(statCard("লাল",red),LinearLayout.LayoutParams(0,dp(82),1f))
         page.addView(stats,margin(0,8,0,14))
@@ -96,7 +103,7 @@ class MainActivity : Activity() {
             setOnClickListener { stopService(Intent(this@MainActivity,ScreenCaptureService::class.java)); CaptureState.analysisEnabled=false; status.text="স্ক্রিন শেয়ারিং বন্ধ" }
         }
         page.addView(capture,margin(0,8,0,4)); page.addView(floating,margin(0,4,0,4)); page.addView(stopCapture,margin(0,4,0,12))
-        page.addView(text("ব্যবহার: প্রথমে স্ক্রিন সংযোগ ও ভাসমান বাটনের অনুমতি দাও। Pocket Option খুলে AI বাটনে START চাপো। STOP চাপলে বিশ্লেষণ থামবে। এই সংস্করণে ক্যান্ডেল শনাক্তকরণ পরীক্ষামূলক; এখনো বাস্তব পূর্বাভাস বা সঠিক-ভুলের ট্র্যাকিং চালু নয়।",12f,Color.rgb(143,164,190),false))
+        page.addView(text("ব্যবহার: Pocket Option-এর চার্ট স্ক্রিনে রেখে স্ক্রিন সংযোগ চালু করো, তারপর ভাসমান START চাপো। অ্যাপটি দৃশ্যমান চার্টের ক্যান্ডেল ফ্রেম ধরে শনাক্ত করার চেষ্টা করবে; চার্ট বদলালে নতুন দৃশ্যমান মার্কেট পর্যবেক্ষণ হবে। এটি সব মার্কেট একসঙ্গে পড়ে না এবং এখনো নির্ভুল OHLC/পূর্বাভাস বা সঠিক-ভুলের ট্র্যাকিং নয়।",12f,Color.rgb(143,164,190),false))
         setContentView(scroll)
     }
 
