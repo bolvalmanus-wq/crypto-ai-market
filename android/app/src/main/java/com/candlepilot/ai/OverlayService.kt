@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -14,14 +15,11 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 
-/**
- * Captures the user-approved screen session. The floating UI is provided by
- * MainActivity's system Picture-in-Picture window, so SYSTEM_ALERT_WINDOW is
- * not required on Android 15 / HONOR devices.
- */
+/** Captures the user-approved screen session; PiP is the floating UI. */
 class OverlayService : Service() {
     private var projection: MediaProjection? = null
     private var reader: ImageReader? = null
+    private var virtualDisplay: VirtualDisplay? = null
     private var lastProbeMillis = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -30,20 +28,13 @@ class OverlayService : Service() {
         createChannel()
         val note = Notification.Builder(this, CHANNEL)
             .setContentTitle("CandlePilot AI চলছে")
-            .setContentText("চার্ট পর্যবেক্ষণ হচ্ছে; সিগন্যাল এখনো যাচাই হয়নি")
+            .setContentText("চার্ট স্ক্যান হচ্ছে; ফলাফল পরীক্ষামূলক")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .build()
-
         if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(
-                NOTICE_ID,
-                note,
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            )
-        } else {
-            startForeground(NOTICE_ID, note)
-        }
-
+            startForeground(NOTICE_ID, note,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else startForeground(NOTICE_ID, note)
         startCapture(intent)
         return START_NOT_STICKY
     }
@@ -55,80 +46,71 @@ class OverlayService : Service() {
         val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projection = mgr.getMediaProjection(code, data)
         projection?.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() {
-                stopSelf()
-            }
+            override fun onStop() { stopSelf() }
         }, Handler(Looper.getMainLooper()))
 
         val dm = resources.displayMetrics
-        reader = ImageReader.newInstance(
-            dm.widthPixels,
-            dm.heightPixels,
-            PixelFormat.RGBA_8888,
-            2
-        )
-        reader?.setOnImageAvailableListener(
-            { source ->
-                val now = System.currentTimeMillis()
-                val frame = source.acquireLatestImage()
-                if (frame != null) {
-                    try {
-                        // Probe at most once per second; never retain full-resolution frames.
-                        if (now - lastProbeMillis >= PROBE_INTERVAL_MS) {
-                            lastProbeMillis = now
-                            val result = ChartFrameProbe.inspect(frame, now)
-                            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                .putLong(KEY_CAPTURE_TIME, result.capturedAtMillis)
-                                .putInt(KEY_RED_COLUMNS, result.redColumns)
-                                .putInt(KEY_GREEN_COLUMNS, result.greenColumns)
-                                .putBoolean(KEY_CHART_LIKE, result.hasChartLikeContent)
-                                .putString(
-                                    KEY_SCAN_STATUS,
-                                    if (result.hasChartLikeContent) "CHART_CANDLES_SEEN" else "CHART_NOT_RECOGNIZED"
-                                )
-                                .apply()
+        reader = ImageReader.newInstance(dm.widthPixels, dm.heightPixels, PixelFormat.RGBA_8888, 2)
+        reader?.setOnImageAvailableListener({ source ->
+            val now = System.currentTimeMillis()
+            val frame = source.acquireLatestImage()
+            if (frame != null) {
+                try {
+                    if (now - lastProbeMillis >= PROBE_INTERVAL_MS) {
+                        lastProbeMillis = now
+                        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+                        val timeframe = prefs.getLong(KEY_TIMEFRAME, DEFAULT_TIMEFRAME)
+                        val result = ChartFrameProbe.inspect(frame, now, timeframe)
+                        val signal = if (result.hasChartLikeContent) {
+                            SignalEngine.evaluate(result.candles, timeframe)
+                        } else {
+                            Signal(Direction.WAIT, "চার্ট থেকে পর্যাপ্ত ক্যান্ডেল শনাক্ত হয়নি।")
                         }
-                    } catch (_: Exception) {
-                        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                            .putString(KEY_SCAN_STATUS, "FRAME_READ_ERROR")
+                        prefs.edit()
+                            .putLong(KEY_CAPTURE_TIME, result.capturedAtMillis)
+                            .putInt(KEY_RED_COLUMNS, result.redColumns)
+                            .putInt(KEY_GREEN_COLUMNS, result.greenColumns)
+                            .putInt(KEY_CANDLE_COUNT, result.candles.size)
+                            .putBoolean(KEY_CHART_LIKE, result.hasChartLikeContent)
+                            .putString(KEY_SCAN_STATUS, if (result.hasChartLikeContent) "CANDLES_ESTIMATED" else "CHART_NOT_RECOGNIZED")
+                            .putString(KEY_SIGNAL_DIRECTION, signal.direction.name)
+                            .putString(KEY_SIGNAL_REASON, signal.reason)
                             .apply()
-                    } finally {
-                        frame.close()
                     }
+                } catch (_: Exception) {
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putString(KEY_SCAN_STATUS, "FRAME_READ_ERROR")
+                        .putString(KEY_SIGNAL_DIRECTION, Direction.WAIT.name)
+                        .putString(KEY_SIGNAL_REASON, "স্ক্রিন ফ্রেম বিশ্লেষণে সমস্যা হয়েছে।")
+                        .apply()
+                } finally {
+                    frame.close()
                 }
-            },
-            Handler(Looper.getMainLooper())
-        )
-        projection?.createVirtualDisplay(
-            "CandlePilotScreen",
-            dm.widthPixels,
-            dm.heightPixels,
-            dm.densityDpi,
+            }
+        }, Handler(Looper.getMainLooper()))
+
+        virtualDisplay = projection?.createVirtualDisplay(
+            "CandlePilotScreen", dm.widthPixels, dm.heightPixels, dm.densityDpi,
             android.hardware.display.DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            reader?.surface,
-            null,
-            null
+            reader?.surface, null, null
         )
-        // Pixel probe is diagnostic only. It does not derive trusted OHLC,
-        // candle timestamps, instrument identity, or a trading direction.
     }
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(
-                CHANNEL,
-                "CandlePilot status",
-                NotificationManager.IMPORTANCE_LOW
-            )
-            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
-                .createNotificationChannel(channel)
+            val channel = NotificationChannel(CHANNEL, "CandlePilot status", NotificationManager.IMPORTANCE_LOW)
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
         }
     }
 
     override fun onDestroy() {
         reader?.setOnImageAvailableListener(null, null)
+        virtualDisplay?.release()
+        virtualDisplay = null
         reader?.close()
+        reader = null
         projection?.stop()
+        projection = null
         super.onDestroy()
     }
 
@@ -141,6 +123,11 @@ class OverlayService : Service() {
         const val KEY_GREEN_COLUMNS = "green_columns"
         const val KEY_CHART_LIKE = "chart_like"
         const val KEY_SCAN_STATUS = "scan_status"
+        const val KEY_CANDLE_COUNT = "candle_count"
+        const val KEY_SIGNAL_DIRECTION = "signal_direction"
+        const val KEY_SIGNAL_REASON = "signal_reason"
+        const val KEY_TIMEFRAME = "timeframe_ms"
+        const val DEFAULT_TIMEFRAME = 60_000L
         private const val PROBE_INTERVAL_MS = 1_000L
         private const val CHANNEL = "candlepilot_status"
         private const val NOTICE_ID = 7412
