@@ -19,7 +19,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(26, 48, 26, 24); setBackgroundColor(Color.rgb(10,18,32)) }
         val title = TextView(this).apply { text = "Pocket Candle AI"; textSize = 26f; setTextColor(Color.WHITE); gravity = Gravity.CENTER }
-        val intro = TextView(this).apply { text = "নিজস্ব ক্যান্ডেল বিশ্লেষণ\\nপ্রথম লক্ষ্য: EUR/USD · M1"; textSize = 16f; setTextColor(Color.LTGRAY); gravity = Gravity.CENTER; setPadding(0,20,0,24) }
+        val intro = TextView(this).apply { text = "নিজস্ব ক্যান্ডেল বিশ্লেষণ\nপ্রথম লক্ষ্য: EUR/USD · M1"; textSize = 16f; setTextColor(Color.LTGRAY); gravity = Gravity.CENTER; setPadding(0,20,0,24) }
         status = TextView(this).apply { text = CaptureState.lastMessage; textSize = 14f; setTextColor(Color.YELLOW); gravity = Gravity.CENTER; setPadding(0,16,0,16) }
         val start = Button(this).apply { text = "Pocket Option স্ক্রিন সংযুক্ত করো"; setOnClickListener { val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager; startActivityForResult(mgr.createScreenCaptureIntent(), requestCapture) } }
         val stop = Button(this).apply { text = "স্ক্রিন দেখা বন্ধ করো"; setOnClickListener { stopService(Intent(this@MainActivity, ScreenCaptureService::class.java)); status.text = "স্ক্রিন শেয়ারিং বন্ধ" } }
