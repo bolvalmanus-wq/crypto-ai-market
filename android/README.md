@@ -15,10 +15,10 @@ Native Kotlin Android companion app. The floating mini-window uses Android Pictu
 - Rejects malformed prices, non-positive values, duplicate timestamps and candle-time gaps.
 
 ## Critical integration work still required
-- Screen frames are received but are not parsed into OHLC candles.
-- No Pocket Option API/feed integration exists in this branch. The current screen-capture callback still closes frames without extracting candles, so the 4,000-candle buffer is not yet populated from the screen.
+- Screen frames now pass through a lightweight visual probe that counts red/green candle-like pixel columns in the central chart region and reports scan status in the PiP pill. This is diagnostic only; it does not reconstruct trusted OHLC or timestamps.
+- No Pocket Option API/feed integration exists in this branch. The visual probe does not populate the 4,000-candle OHLC buffer. The app still needs a validated chart parser or trusted feed before technical indicators can run on live data.
 - OTC prices are platform-specific; a public-market feed must not be substituted for Pocket Option OTC candles.
-- Therefore the PiP window cannot yet issue verified live UP/DOWN signals. The analysis engine is not connected to a live chart source.
+- Therefore the PiP window intentionally remains WAIT; the red/green counts are not trade signals. The analysis engine is not connected to a live chart source.
 - Indicator thresholds are experimental heuristics, not a proven profitable strategy or a trained forecasting model. No accuracy percentage is claimed.
 - Historical out-of-sample tests and at least 100 demo/paper signals per instrument/timeframe are required before considering directional signals fit for use.
 
