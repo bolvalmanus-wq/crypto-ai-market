@@ -1,33 +1,33 @@
-# CandlePilot AI — Android prototype
+# CandlePilot AI — Android experimental companion
 
 Native Kotlin Android companion app. The floating mini-window uses Android Picture-in-Picture (PiP), not the restricted "Display over other apps" permission.
 
 ## Implemented
-- Kotlin Android application scaffold with Compose.
-- One system-managed PiP mini-window.
-- User-approved Android MediaProjection capture consent and foreground service.
-- Conservative technical-analysis engine accepting validated OHLC candles.
-- EMA 9/21/50 trend alignment, RSI 14, MACD line/signal histogram, Bollinger Bands.
-- Directional movement / trend-strength filter, ATR volatility guard and Stochastic %K.
-- Recent swing support/resistance proximity filter.
-- Candle confirmation: bullish/bearish engulfing, hammer and shooting star; previous-candle breakout.
-- Multi-factor confluence: at least 6 of 9 checks plus directional agreement are required; otherwise WAIT.
-- Rejects malformed prices, non-positive values, duplicate timestamps and candle-time gaps.
+- Kotlin Android application scaffold with Compose, Android SDK 35 and JDK 17.
+- One system-managed PiP mini-window with UP ↑ / DOWN ↓ / WAIT display.
+- User-approved Android MediaProjection capture and foreground service.
+- 1-minute and 2-minute analysis timeframe selection.
+- Screen pixel parser that estimates candle-like OHLC geometry from red/green candle columns, omitting the right-most (forming) column.
+- Conservative indicator engine: EMA 9/21/50, RSI 14, MACD, Bollinger Bands, ADX/DMI, ATR volatility guard, Stochastic %K, support/resistance, engulfing/hammer/shooting-star patterns and breakout confirmation.
+- Requires at least 80 sequential estimated candles and multi-factor confluence; otherwise WAIT.
+- Rejects malformed prices, non-positive values, duplicate timestamps and timestamp gaps.
+- No automatic trade execution or credential collection.
 
-## Critical integration work still required
-- Screen frames now pass through a lightweight visual probe that counts red/green candle-like pixel columns in the central chart region and reports scan status in the PiP pill. This is diagnostic only; it does not reconstruct trusted OHLC or timestamps.
-- No Pocket Option API/feed integration exists in this branch. The visual probe does not populate the 4,000-candle OHLC buffer. The app still needs a validated chart parser or trusted feed before technical indicators can run on live data.
-- OTC prices are platform-specific; a public-market feed must not be substituted for Pocket Option OTC candles.
-- Therefore the PiP window intentionally remains WAIT; the red/green counts are not trade signals. The analysis engine is not connected to a live chart source.
-- Indicator thresholds are experimental heuristics, not a proven profitable strategy or a trained forecasting model. No accuracy percentage is claimed.
-- Historical out-of-sample tests and at least 100 demo/paper signals per instrument/timeframe are required before considering directional signals fit for use.
+## Important limitations — read before use
+- The screen parser estimates relative candle prices from pixel positions. It does NOT read the Pocket Option instrument, exact price scale, chart timeframe label, or platform OHLC feed. UI overlays, chart themes, zoom, candle spacing, colors, indicators and device layout can cause incorrect candle extraction.
+- The parser assumes the selected 1m/2m timeframe matches the chart currently shown. The user must select the same timeframe in CandlePilot and Pocket Option.
+- This is not a trusted exchange-price feed. It is not suitable for real-money trading. A direction displayed by the experimental pixel parser is not a verified forecast; no 70–80% accuracy is claimed.
+- The visible chart usually contains far fewer than 4,000 candles. The engine now uses 80 sequential estimated candles to make on-screen analysis technically possible; this does not equal 4,000 candles of verified historical data.
+- Pocket Option OTC prices are platform-specific. Public-market feeds must not be substituted for OTC candles. No official Pocket Option OHLC integration is included.
+- Before any real use, test with a demo account and record at least 100 paper signals for each instrument/timeframe; compare each signal against the next completed candle and calculate accuracy, false-signal rate and coverage. Stop if extraction is unstable.
+- Android MediaProjection consent is required each capture session. Android controls PiP behavior. Screen capture may be blocked by protected app content or system policy.
 
-## Permissions and use
-- PiP does not require SYSTEM_ALERT_WINDOW / Display over other apps.
-- The user must approve Android MediaProjection screen-capture consent for each capture session.
-- Android displays a foreground-service notification during capture.
-- PiP availability and appearance are controlled by Android and may vary by device firmware.
-- No Pocket Option login credentials are requested. The app does not click trade buttons or place trades.
+## Use
+1. Open CandlePilot and choose 1 minute or 2 minutes.
+2. Open the same timeframe chart in Pocket Option.
+3. Return to CandlePilot and tap "ভাসমান উইন্ডো চালু করুন"; approve screen capture.
+4. Switch to Pocket Option. The PiP pill displays a direction only when the parser detects enough candle-like columns and the indicator engine passes its filters. Otherwise it displays WAIT.
+5. Treat all output as experimental and verify on demo only.
 
 ## Build
-Open the android directory in Android Studio with JDK 17 and Android SDK 35. GitHub Actions is configured to run unit tests and build app-debug.apk.
+Open the android directory in Android Studio with JDK 17 and Android SDK 35. GitHub Actions runs unit tests and assembles app-debug.apk.
