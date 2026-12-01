@@ -14,12 +14,15 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
+    private var waitingForOverlayPermission = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(10, 18, 32)
@@ -44,25 +47,49 @@ class MainActivity : Activity() {
     }
 
     private fun startOverlayService() {
-        val intent = Intent(this, FloatingControlService::class.java)
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+        try {
+            val intent = Intent(this, FloatingControlService::class.java)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+            status.text = "ভাসমান বাটন চালু করার অনুরোধ পাঠানো হয়েছে"
+        } catch (error: Exception) {
+            status.text = "সার্ভিস চালু হয়নি: ${error.localizedMessage ?: error.javaClass.simpleName}"
+            Toast.makeText(this, status.text, Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun enableOverlay() {
-        if (BuildVersion.atLeastM && !Settings.canDrawOverlays(this)) {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            waitingForOverlayPermission = true
+            status.text = "পরবর্তী স্ক্রিনে Pocket Candle AI-এর জন্য 'Display over other apps' অনুমতি চালু করুন"
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            } catch (error: Exception) {
+                waitingForOverlayPermission = false
+                status.text = "অনুমতির সেটিংস খোলা যায়নি: ${error.localizedMessage ?: error.javaClass.simpleName}"
+            }
         } else {
+            waitingForOverlayPermission = false
             startOverlayService()
-            status.text = "ভাসমান বাটন চালু · বিশ্লেষকের সংকেতের অপেক্ষায়"
         }
     }
 
     override fun onResume() {
         super.onResume()
-        if (::status.isInitialized) {
-            status.text = if (!BuildVersion.atLeastM || Settings.canDrawOverlays(this))
-                "ভাসমান বাটনের অনুমতি আছে · চালু করতে বোতাম চাপুন"
-            else "ভাসমান বাটনের অনুমতি প্রয়োজন"
+        if (!::status.isInitialized) return
+
+        if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) {
+            if (waitingForOverlayPermission) {
+                waitingForOverlayPermission = false
+                status.text = "অনুমতি পাওয়া গেছে · ভাসমান বাটন চালু হচ্ছে"
+                startOverlayService()
+            } else if (status.text.isNullOrBlank() || status.text.toString().contains("অনুমতি")) {
+                status.text = "ভাসমান বাটনের অনুমতি আছে · চালু করতে বোতাম চাপুন"
+            }
+        } else if (waitingForOverlayPermission) {
+            waitingForOverlayPermission = false
+            status.text = "অনুমতি দেওয়া হয়নি · Android Settings থেকে Display over other apps চালু করে আবার চেষ্টা করুন"
+        } else {
+            status.text = "ভাসমান বাটনের অনুমতি প্রয়োজন"
         }
     }
 
@@ -77,5 +104,4 @@ class MainActivity : Activity() {
     private fun action(value: String, click: () -> Unit) = Button(this).apply {
         text = value; isAllCaps = false; setOnClickListener { click() }
     }
-    private object BuildVersion { val atLeastM get() = android.os.Build.VERSION.SDK_INT >= 23 }
 }
