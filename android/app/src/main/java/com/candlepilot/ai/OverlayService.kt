@@ -22,6 +22,7 @@ import android.os.Looper
 class OverlayService : Service() {
     private var projection: MediaProjection? = null
     private var reader: ImageReader? = null
+    private var lastProbeMillis = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -29,7 +30,7 @@ class OverlayService : Service() {
         createChannel()
         val note = Notification.Builder(this, CHANNEL)
             .setContentTitle("CandlePilot AI চলছে")
-            .setContentText("যাচাইকৃত মার্কেট ডেটার অপেক্ষায়")
+            .setContentText("চার্ট পর্যবেক্ষণ হচ্ছে; সিগন্যাল এখনো যাচাই হয়নি")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .build()
 
@@ -67,7 +68,35 @@ class OverlayService : Service() {
             2
         )
         reader?.setOnImageAvailableListener(
-            { source -> source.acquireLatestImage()?.close() },
+            { source ->
+                val now = System.currentTimeMillis()
+                val frame = source.acquireLatestImage()
+                if (frame != null) {
+                    try {
+                        // Probe at most once per second; never retain full-resolution frames.
+                        if (now - lastProbeMillis >= PROBE_INTERVAL_MS) {
+                            lastProbeMillis = now
+                            val result = ChartFrameProbe.inspect(frame, now)
+                            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                .putLong(KEY_CAPTURE_TIME, result.capturedAtMillis)
+                                .putInt(KEY_RED_COLUMNS, result.redColumns)
+                                .putInt(KEY_GREEN_COLUMNS, result.greenColumns)
+                                .putBoolean(KEY_CHART_LIKE, result.hasChartLikeContent)
+                                .putString(
+                                    KEY_SCAN_STATUS,
+                                    if (result.hasChartLikeContent) "CHART_CANDLES_SEEN" else "CHART_NOT_RECOGNIZED"
+                                )
+                                .apply()
+                        }
+                    } catch (_: Exception) {
+                        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                            .putString(KEY_SCAN_STATUS, "FRAME_READ_ERROR")
+                            .apply()
+                    } finally {
+                        frame.close()
+                    }
+                }
+            },
             Handler(Looper.getMainLooper())
         )
         projection?.createVirtualDisplay(
@@ -80,8 +109,8 @@ class OverlayService : Service() {
             null,
             null
         )
-        // Chart-to-OHLC recognition and a trusted Pocket Option/OTC feed
-        // are not implemented. The PiP indicator must therefore remain WAIT.
+        // Pixel probe is diagnostic only. It does not derive trusted OHLC,
+        // candle timestamps, instrument identity, or a trading direction.
     }
 
     private fun createChannel() {
@@ -97,6 +126,7 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        reader?.setOnImageAvailableListener(null, null)
         reader?.close()
         projection?.stop()
         super.onDestroy()
@@ -105,6 +135,13 @@ class OverlayService : Service() {
     companion object {
         const val EXTRA_CODE = "capture_result_code"
         const val EXTRA_DATA = "capture_result_data"
+        const val PREFS = "candlepilot_capture"
+        const val KEY_CAPTURE_TIME = "capture_time"
+        const val KEY_RED_COLUMNS = "red_columns"
+        const val KEY_GREEN_COLUMNS = "green_columns"
+        const val KEY_CHART_LIKE = "chart_like"
+        const val KEY_SCAN_STATUS = "scan_status"
+        private const val PROBE_INTERVAL_MS = 1_000L
         private const val CHANNEL = "candlepilot_status"
         private const val NOTICE_ID = 7412
     }
