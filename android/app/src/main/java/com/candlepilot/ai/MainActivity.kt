@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
                         else -> "LOW CONFIDENCE"
                     }
                     scanDetail.value = if (fresh && recognized && candleCount >= 20) {
-                        (if (timeframe == 120_000L) "M2" else "M1") + " • " + candleCount + " candles • " +
+                        (if (timeframe.value == 120_000L) "M2" else "M1") + " • " + candleCount + " candles • " +
                             (if (reason.contains("confidence কম")) "LOW CONFIDENCE" else "LIVE BIAS")
                     } else {
                         "চার্ট/স্ক্রিন ক্যাপচার পরীক্ষা করুন"
