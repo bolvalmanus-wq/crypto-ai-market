@@ -16,7 +16,7 @@ Native Kotlin Android companion app. The floating mini-window uses Android Pictu
 
 ## Critical integration work still required
 - Screen frames are received but are not parsed into OHLC candles.
-- No Pocket Option API/feed integration exists in this branch.
+- No Pocket Option API/feed integration exists in this branch. The current screen-capture callback still closes frames without extracting candles, so the 4,000-candle buffer is not yet populated from the screen.
 - OTC prices are platform-specific; a public-market feed must not be substituted for Pocket Option OTC candles.
 - Therefore the PiP window cannot yet issue verified live UP/DOWN signals. The analysis engine is not connected to a live chart source.
 - Indicator thresholds are experimental heuristics, not a proven profitable strategy or a trained forecasting model. No accuracy percentage is claimed.
