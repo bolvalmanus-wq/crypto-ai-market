@@ -76,6 +76,11 @@ object SignalEngine {
         val nearResistance = range > 0.0 && (resistance - last.close) / range < 0.12
         val pattern = candlestickPattern(previous, last)
 
+        // Candle-body pressure proxy, not exchange volume or order-book flow.
+        val bodyTotal = sample.sumOf { abs(it.close - it.open) }.coerceAtLeast(1e-12)
+        val buyerPressure = sample.filter { it.close > it.open }.sumOf { abs(it.close - it.open) } / bodyTotal * 100.0
+        val sellerPressure = 100.0 - buyerPressure
+
         // Avoid dead markets and abnormal spikes; thresholds are heuristic, not universal.
         // Keep a directional bias available in quiet/high-volatility conditions.
         // Weak or noisy setups are labelled LOW CONFIDENCE in the floating UI.
@@ -89,7 +94,8 @@ object SignalEngine {
             stochastic in 50.0..85.0,                              // stochastic momentum
             last.close > previous.high,                            // candle breakout
             pattern == Direction.UP,                               // price action
-            !nearResistance                                       // room to resistance
+            !nearResistance,                                      // room to resistance
+            buyerPressure >= 55.0                                 // candle-body buyer pressure proxy
         ).count { it }
 
         val downChecks = listOf(
@@ -101,15 +107,16 @@ object SignalEngine {
             stochastic in 15.0..50.0,
             last.close < previous.low,
             pattern == Direction.DOWN,
-            !nearSupport
+            !nearSupport,
+            sellerPressure >= 55.0                                // candle-body seller pressure proxy
         ).count { it }
 
         val trendStrong = trend.adx >= 18.0
         return when {
             upChecks >= 6 && upChecks - downChecks >= 3 && trendStrong && !nearResistance ->
-                Signal(Direction.UP, "Bullish confluence: EMA trend, RSI, MACD, Bollinger, ADX/DMI, Stochastic ও price action মিলেছে ($upChecks/9)।", upChecks)
+                Signal(Direction.UP, "BUYER PRESSURE ${buyerPressure.toInt()}% • EMA/RSI/MACD/ADX/DMI/Stochastic ও price action bullish ($upChecks/10)।", upChecks)
             downChecks >= 6 && downChecks - upChecks >= 3 && trendStrong && !nearSupport ->
-                Signal(Direction.DOWN, "Bearish confluence: EMA trend, RSI, MACD, Bollinger, ADX/DMI, Stochastic ও price action মিলেছে ($downChecks/9)।", downChecks)
+                Signal(Direction.DOWN, "SELLER PRESSURE ${sellerPressure.toInt()}% • EMA/RSI/MACD/ADX/DMI/Stochastic ও price action bearish ($downChecks/10)।", downChecks)
             else -> {
                 val fallbackDirection = when {
                     upChecks > downChecks -> Direction.UP
@@ -121,7 +128,7 @@ object SignalEngine {
                 }
                 Signal(
                     fallbackDirection,
-                    "প্রাথমিক দিক: confirmation কম; confidence কম (UP $upChecks/9, DOWN $downChecks/9)।",
+                    "প্রাথমিক দিক: confirmation কম; confidence কম • Buyer ${buyerPressure.toInt()}% / Seller ${sellerPressure.toInt()}% (UP $upChecks/10, DOWN $downChecks/10)।",
                     max(upChecks, downChecks)
                 )
             }
