@@ -56,6 +56,7 @@ class ScreenCaptureService : Service() {
                     if (now - CaptureState.lastAnalysisAt >= 700L) {
                         CaptureState.lastAnalysisAt = now
                         val candles = CandleVision.detect(frame)
+                        CaptureState.lastCandles = candles
                         CaptureState.detectedCandles = candles.size
                         CaptureState.greenCandles = candles.count { it.direction == "GREEN" }
                         CaptureState.redCandles = candles.count { it.direction == "RED" }
