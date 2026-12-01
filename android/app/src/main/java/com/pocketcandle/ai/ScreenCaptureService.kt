@@ -32,7 +32,7 @@ class ScreenCaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createChannel()
-        val notification = Notification.Builder(this, CHANNEL_ID).setContentTitle("Pocket Candle AI").setContentText("অনুমোদিত স্ক্রিন ক্যাপচার চলছে").setSmallIcon(android.R.drawable.ic_menu_view).setOngoing(true).build()
+        val notification = Notification.Builder(this, CHANNEL_ID).setContentTitle("Pocket Candle AI").setContentText("অনুমোদিত স্ক্রিন পর্যবেক্ষণ চলছে").setSmallIcon(android.R.drawable.ic_menu_view).setOngoing(true).build()
         startForeground(NOTIFICATION_ID, notification)
         val code = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
         val data: Intent? = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java) else @Suppress("DEPRECATION") intent?.getParcelableExtra(EXTRA_RESULT_DATA)
@@ -51,17 +51,17 @@ class ScreenCaptureService : Service() {
                 try {
                     CaptureState.frames += 1
                     CaptureState.running = true
-                    CaptureState.lastMessage = "স্ক্রিন সংযুক্ত · " + CaptureState.frames + "টি ফ্রেম গ্রহণ"
+                    CaptureState.lastMessage = "স্ক্রিন সংযুক্ত · ${CaptureState.frames} ফ্রেম"
                     val now = System.currentTimeMillis()
-                    if (now - CaptureState.lastAnalysisAt >= 700L) {
+                    if (CaptureState.analysisEnabled && now - CaptureState.lastAnalysisAt >= 700L) {
                         CaptureState.lastAnalysisAt = now
                         val candles = CandleVision.detect(frame)
                         CaptureState.lastCandles = candles
                         CaptureState.detectedCandles = candles.size
                         CaptureState.greenCandles = candles.count { it.direction == "GREEN" }
                         CaptureState.redCandles = candles.count { it.direction == "RED" }
-                        CaptureState.analysisSummary = if (candles.isEmpty()) "চার্টের ক্যান্ডেল এখনো শনাক্ত হয়নি · চার্টের এলাকা সেট করতে হবে"
-                            else "সম্ভাব্য ক্যান্ডেল: " + candles.size + " · সবুজ: " + CaptureState.greenCandles + " · লাল: " + CaptureState.redCandles
+                        CaptureState.analysisSummary = if (candles.isEmpty()) "ক্যান্ডেল শনাক্ত হয়নি · চার্টের এলাকা যাচাই করো"
+                            else "সম্ভাব্য ক্যান্ডেল: ${candles.size} · সবুজ: ${CaptureState.greenCandles} · লাল: ${CaptureState.redCandles}"
                     }
                 } finally { frame.close() }
             }, handler)
@@ -75,7 +75,6 @@ class ScreenCaptureService : Service() {
         }
         return START_NOT_STICKY
     }
-
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             val channel = NotificationChannel(CHANNEL_ID, "Screen capture", NotificationManager.IMPORTANCE_LOW)
@@ -83,7 +82,7 @@ class ScreenCaptureService : Service() {
         }
     }
     override fun onDestroy() {
-        CaptureState.running = false
+        CaptureState.running = false; CaptureState.analysisEnabled = false
         CaptureState.lastMessage = "স্ক্রিন শেয়ারিং বন্ধ"
         display?.release(); reader?.close(); projection?.stop(); thread?.quitSafely()
         super.onDestroy()
