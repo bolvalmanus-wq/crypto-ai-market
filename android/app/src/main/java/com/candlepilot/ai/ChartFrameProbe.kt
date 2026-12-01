@@ -99,15 +99,32 @@ object ChartFrameProbe {
             if (color == RED) red++ else green++
         }
 
-        // Omit the right-most candle because it is usually still forming.
-        val candles = parsed.dropLast(1).map { item ->
-            val high = priceAt(item.top, height)
-            val low = priceAt(item.bottom, height)
-            val bodyTop = priceAt(item.bodyTop, height)
-            val bodyBottom = priceAt(item.bodyBottom, height)
-            val open = if (item.color == GREEN) bodyBottom else bodyTop
-            val close = if (item.color == GREEN) bodyTop else bodyBottom
-            val timestamp = nowMillis - (binCount - item.bin) * timeframeMillis
+        // Merge adjacent horizontal bins belonging to the same candle body.
+        val groups = ArrayList<MutableList<BinCandle>>()
+        for (item in parsed) {
+            val lastGroup = groups.lastOrNull()
+            if (lastGroup != null && lastGroup.last().color == item.color &&
+                item.bin <= lastGroup.last().bin + 1) {
+                lastGroup.add(item)
+            } else {
+                groups.add(mutableListOf(item))
+            }
+        }
+        // Omit the right-most group because it is usually still forming.
+        val closedGroups = groups.dropLast(1)
+        val candles = closedGroups.mapIndexed { index, group ->
+            val color = group.first().color
+            val topY = group.minOf { it.top }
+            val bottomY = group.maxOf { it.bottom }
+            val bodyTopY = group.minOf { it.bodyTop }
+            val bodyBottomY = group.maxOf { it.bodyBottom }
+            val high = priceAt(topY, height)
+            val low = priceAt(bottomY, height)
+            val bodyTop = priceAt(bodyTopY, height)
+            val bodyBottom = priceAt(bodyBottomY, height)
+            val open = if (color == GREEN) bodyBottom else bodyTop
+            val close = if (color == GREEN) bodyTop else bodyBottom
+            val timestamp = nowMillis - (closedGroups.size - index) * timeframeMillis
             Candle(
                 open = open,
                 high = max(high, max(open, close)),
