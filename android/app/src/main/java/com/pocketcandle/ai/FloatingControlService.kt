@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -40,29 +41,53 @@ class FloatingControlService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification())
-        if (!Settings.canDrawOverlays(this)) { stopSelf(); return }
-        wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.END; x = 12; y = 180 }
-        bubbleParams = params
-        bubble = TextView(this).apply {
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(14, 10, 14, 10)
-            background = pill(Color.rgb(85, 91, 105))
-            setOnTouchListener { _, event -> handleBubbleTouch(event) }
+        try {
+            createNotificationChannel()
+            startForeground(NOTIFICATION_ID, buildNotification())
+        } catch (error: Exception) {
+            showFailure("Foreground service চালু হয়নি", error)
+            stopSelf()
+            return
         }
-        runCatching { wm?.addView(bubble, params) }.onFailure { stopSelf() }
-        refresh()
+
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            showFailure("ভাসমান বাটনের অনুমতি নেই", null)
+            stopSelf()
+            return
+        }
+
+        try {
+            wm = getSystemService(WINDOW_SERVICE) as WindowManager
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply { gravity = Gravity.TOP or Gravity.END; x = 12; y = 180 }
+            bubbleParams = params
+            bubble = TextView(this).apply {
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                setPadding(14, 10, 14, 10)
+                background = pill(Color.rgb(85, 91, 105))
+                setOnTouchListener { _, event -> handleBubbleTouch(event) }
+            }
+            wm?.addView(bubble, params)
+            refresh()
+        } catch (error: Exception) {
+            showFailure("ভাসমান বাটন স্ক্রিনে যোগ করা যায়নি", error)
+            stopSelf()
+        }
+    }
+
+    private fun showFailure(title: String, error: Throwable?) {
+        val detail = error?.localizedMessage ?: error?.javaClass?.simpleName
+        val message = if (detail.isNullOrBlank()) title else "$title: $detail"
+        android.util.Log.e("PocketCandleOverlay", message, error)
+        Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
     }
 
     private fun handleBubbleTouch(event: MotionEvent): Boolean {
@@ -82,6 +107,7 @@ class FloatingControlService : Service() {
                     params.x = (startX - dx).coerceAtLeast(0)
                     params.y = (startY + dy).coerceAtLeast(0)
                     runCatching { wm?.updateViewLayout(bubble, params) }
+                        .onFailure { showFailure("ভাসমান বাটন সরানো যায়নি", it) }
                 }
                 return true
             }
@@ -152,7 +178,9 @@ class FloatingControlService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.END; x = 12; y = 240 }
-        runCatching { wm?.addView(box, params) }.onSuccess { detail = box; expanded = true }
+        runCatching { wm?.addView(box, params) }
+            .onSuccess { detail = box; expanded = true }
+            .onFailure { showFailure("সংকেতের বিস্তারিত দেখানো যায়নি", it) }
     }
 
     private fun refresh() {
