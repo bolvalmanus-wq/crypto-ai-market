@@ -7,11 +7,11 @@ android {
     namespace = "com.candlepilot.ai"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.candlepilot.ai"
+        applicationId = "com.candlepilot.ai.pip"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 1
+        versionName = "0.2.1"
     }
     buildFeatures { compose = true }
     compileOptions {
