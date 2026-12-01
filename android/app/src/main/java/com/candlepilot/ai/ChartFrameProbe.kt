@@ -140,5 +140,5 @@ object ChartFrameProbe {
     private fun priceAt(y: Int, height: Int): Double = (height - y).toDouble() + 1.0
     private const val RED = 1
     private const val GREEN = 2
-    private const val MIN_CANDLES = 80
+    private const val MIN_CANDLES = 20
 }
