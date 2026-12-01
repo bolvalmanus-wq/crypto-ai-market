@@ -30,9 +30,19 @@ jobs:
           gradle-version: "8.9"
       - name: Assemble debug APK
         run: gradle -p android :app:assembleDebug
+      - name: Verify APK signature and package metadata
+        shell: bash
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          test -n "$AAPT"
+          "$APKSIGNER" verify --verbose "$APK"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.pocketcandle.ai.v2' versionCode='1' versionName='2.0.0'"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: pocket-candle-ai-floating-v2-debug
+          name: pocket-candle-ai-floating-v2-installfix
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
