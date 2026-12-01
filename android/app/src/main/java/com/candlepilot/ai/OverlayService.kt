@@ -21,6 +21,7 @@ class OverlayService : Service() {
     private var reader: ImageReader? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var lastProbeMillis = 0L
+    private var lastEvaluatedBucket = Long.MIN_VALUE
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -61,6 +62,9 @@ class OverlayService : Service() {
                         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
                         val timeframe = prefs.getLong(KEY_TIMEFRAME, DEFAULT_TIMEFRAME)
                         val result = ChartFrameProbe.inspect(frame, now, timeframe)
+                        val candleBucket = now / timeframe
+                        if (candleBucket == lastEvaluatedBucket) return@setOnImageAvailableListener
+                        lastEvaluatedBucket = candleBucket
                         val signal = if (result.hasChartLikeContent) {
                             SignalEngine.evaluate(result.candles, timeframe)
                         } else {
