@@ -28,12 +28,12 @@ data class Signal(
  * It only evaluates complete, validated OHLC candles; it does not fetch market data.
  */
 object SignalEngine {
-    private const val REQUIRED_CANDLES = 4_000
+    private const val REQUIRED_CANDLES = 80
     private const val DEFAULT_TIMEFRAME_MS = 60_000L
 
     fun evaluate(candles: List<Candle>, timeframeMillis: Long = DEFAULT_TIMEFRAME_MS): Signal {
         if (timeframeMillis <= 0L) return wait("টাইমফ্রেম সঠিক নয়।")
-        if (candles.size < REQUIRED_CANDLES) return wait("কমপক্ষে ৪,০০০টি যাচাইকৃত ক্যান্ডেল দরকার।")
+        if (candles.size < REQUIRED_CANDLES) return wait("কমপক্ষে ৮০টি ধারাবাহিক ক্যান্ডেল দরকার।")
 
         val sample = candles.takeLast(REQUIRED_CANDLES)
         if (sample.any { c ->
