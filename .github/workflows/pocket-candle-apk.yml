@@ -64,6 +64,7 @@ jobs:
           adb shell dumpsys window windows | grep -F "com.pocketcandle.ai.v2"
           adb shell am stopservice -n com.pocketcandle.ai.v2/com.pocketcandle.ai.FloatingControlService
       - name: Upload APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: pocket-candle-ai-floating-v2-installfix
