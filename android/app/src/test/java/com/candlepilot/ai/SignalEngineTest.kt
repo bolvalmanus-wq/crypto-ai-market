@@ -14,7 +14,7 @@ class SignalEngineTest {
 
     @Test
     fun malformedOhlcAlwaysWaits() {
-        val candles = (0 until 60).map { i ->
+        val candles = (0 until 100).map { i ->
             Candle(1.0, 0.8, 0.9, 1.0, i * 60_000L)
         }
         assertEquals(Direction.WAIT, SignalEngine.evaluate(candles).direction)
@@ -37,3 +37,4 @@ class SignalEngineTest {
         assertEquals(Direction.WAIT, SignalEngine.evaluate(candles).direction)
     }
 }
+
