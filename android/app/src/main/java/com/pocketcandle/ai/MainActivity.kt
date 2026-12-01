@@ -27,6 +27,7 @@ class MainActivity : Activity() {
     private lateinit var red: TextView
     private lateinit var forecast: TextView
     private val requestCapture = 4102
+    private var waitingForOverlayPermission = false
     private val ui = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
@@ -92,9 +93,15 @@ class MainActivity : Activity() {
             text = "২ · ভাসমান AI বাটন চালু করো"; isAllCaps = false
             setOnClickListener {
                 if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this@MainActivity)) {
-                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                    waitingForOverlayPermission = true
+                    try {
+                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                    } catch (e: Exception) {
+                        waitingForOverlayPermission = false
+                        status.text = "সেটিংস খোলা যায়নি: " + (e.message ?: "অনুমতি সেটিংস খুঁজে পাওয়া যায়নি")
+                    }
                 } else {
-                    startService(Intent(this@MainActivity,FloatingControlService::class.java))
+                    startFloatingControls()
                 }
             }
         }
@@ -115,7 +122,28 @@ class MainActivity : Activity() {
     private fun statCard(label:String,value:TextView)=card().apply{addView(text(label,11f,Color.rgb(143,164,190),false));addView(value)}
     private fun margin(l:Int,t:Int,r:Int,b:Int)=LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(l),dp(t),dp(r),dp(b))}
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
-    override fun onResume(){super.onResume();ui.removeCallbacks(refresh);ui.post(refresh)}
+    override fun onResume(){
+        super.onResume()
+        if (waitingForOverlayPermission) {
+            waitingForOverlayPermission = false
+            if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) {
+                startFloatingControls()
+                status.text = "ভাসমান বাটনের অনুমতি পাওয়া গেছে"
+            } else {
+                status.text = "ভাসমান বাটনের অনুমতি বন্ধ আছে · Settings থেকে Allow করো"
+            }
+        }
+        ui.removeCallbacks(refresh);ui.post(refresh)
+    }
+
+    private fun startFloatingControls() {
+        try {
+            startService(Intent(this, FloatingControlService::class.java))
+            status.text = "ভাসমান AI বাটন চালু হয়েছে"
+        } catch (e: Exception) {
+            status.text = "ভাসমান বাটন চালু হয়নি: " + (e.message ?: "অজানা সমস্যা")
+        }
+    }
     override fun onPause(){ui.removeCallbacks(refresh);super.onPause()}
     override fun onDestroy(){ui.removeCallbacks(refresh);super.onDestroy()}
 
