@@ -9,4 +9,5 @@ object CaptureState {
     @Volatile var redCandles: Int = 0
     @Volatile var lastAnalysisAt: Long = 0
     @Volatile var analysisSummary: String = "এখনো কোনো চার্ট বিশ্লেষণ হয়নি"
+    @Volatile var lastCandles: List<CandleCandidate> = emptyList()
 }
