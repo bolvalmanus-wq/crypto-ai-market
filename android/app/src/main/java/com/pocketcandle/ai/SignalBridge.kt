@@ -2,11 +2,9 @@ package com.pocketcandle.ai
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 
-/**
- * Bridge for the main analyzer to publish its already-computed decision to the overlay.
- * This class does not inspect charts or calculate signals.
- */
+/** In-app bridge only; it does not calculate signals or connect to a remote analyzer. */
 object SignalBridge {
     const val ACTION_PUBLISH = "com.pocketcandle.ai.PUBLISH_SIGNAL"
     const val EXTRA_DIRECTION = "direction"
@@ -24,6 +22,7 @@ object SignalBridge {
             putExtra(EXTRA_TIME, signalTimeMillis)
             putExtra(EXTRA_NOTE, note.take(120))
         }
-        context.startService(intent)
+        if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
+        else context.startService(intent)
     }
 }
