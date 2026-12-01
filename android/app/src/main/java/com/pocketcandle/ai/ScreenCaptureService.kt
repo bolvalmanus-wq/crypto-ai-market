@@ -56,19 +56,24 @@ class ScreenCaptureService : Service() {
                     CaptureState.running = true
                     CaptureState.lastMessage = "স্ক্রিন সংযুক্ত · ${CaptureState.frames} ফ্রেম"
                     val now = System.currentTimeMillis()
-                    if (CaptureState.analysisEnabled && now - CaptureState.lastAnalysisAt >= 350L) {
+                    if (CaptureState.analysisEnabled && now - CaptureState.lastAnalysisAt >= 500L) {
                         CaptureState.lastAnalysisAt = now
-                        val candles = CandleVision.detect(frame)
-                        CaptureState.lastCandles = candles
-                        CaptureState.detectedCandles = candles.size
-                        CaptureState.greenCandles = candles.count { it.direction == "GREEN" }
-                        CaptureState.redCandles = candles.count { it.direction == "RED" }
-                        CaptureState.lastCandleUpdateAt = now
-                        CaptureState.consecutiveEmptyFrames = if (candles.isEmpty()) CaptureState.consecutiveEmptyFrames + 1 else 0
-                        CaptureState.analysisSummary = when {
-                            candles.isNotEmpty() -> "এই ফ্রেমে ${candles.size}টি সম্ভাব্য ক্যান্ডেল · সবুজ ${CaptureState.greenCandles} · লাল ${CaptureState.redCandles}"
-                            CaptureState.consecutiveEmptyFrames >= 4 -> "ক্যান্ডেল দেখা যাচ্ছে না · Pocket Option চার্টটি বড় করে/সামনে এনে আবার চেষ্টা করো"
-                            else -> "চার্টের ক্যান্ডেল খোঁজা হচ্ছে…"
+                        try {
+                            val candles = CandleVision.detect(frame).sortedBy { it.xCenter }
+                            CaptureState.lastCandles = candles
+                            CaptureState.detectedCandles = candles.size
+                            CaptureState.greenCandles = candles.count { it.direction == "GREEN" }
+                            CaptureState.redCandles = candles.count { it.direction == "RED" }
+                            CaptureState.lastCandleUpdateAt = now
+                            CaptureState.consecutiveEmptyFrames = if (candles.isEmpty()) CaptureState.consecutiveEmptyFrames + 1 else 0
+                            CaptureState.analysisSummary = when {
+                                candles.size >= 3 -> "দৃশ্যমান চার্টে ${candles.size}টি ক্যান্ডেল-সদৃশ গঠন · সবুজ ${CaptureState.greenCandles} · লাল ${CaptureState.redCandles}"
+                                candles.isNotEmpty() -> "${candles.size}টি সম্ভাব্য গঠন পাওয়া গেছে · আরও ডেটা যাচাই হচ্ছে"
+                                CaptureState.consecutiveEmptyFrames >= 4 -> "ক্যান্ডেল শনাক্ত হয়নি · চার্ট জুম/থিম/দৃশ্যমান অংশ পরীক্ষা করো"
+                                else -> "চার্টের রঙিন ক্যান্ডেল খোঁজা হচ্ছে…"
+                            }
+                        } catch (e: Exception) {
+                            CaptureState.analysisSummary = "ফ্রেম বিশ্লেষণে সমস্যা: ${e.message ?: "অজানা"}"
                         }
                     }
                 } finally { frame.close() }
