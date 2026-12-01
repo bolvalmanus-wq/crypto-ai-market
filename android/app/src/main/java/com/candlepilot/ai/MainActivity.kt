@@ -111,19 +111,42 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startOverlaySetup() {
-        if (!Settings.canDrawOverlays(this)) {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")
-            )
-            overlayLauncher.launch(intent)
-        } else requestCapture()
+        if (Settings.canDrawOverlays(this)) {
+            requestCapture()
+            return
+        }
+
+        // Android 15 and some OEM settings apps may not open the package-specific route.
+        val appSpecific = Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:$packageName")
+        )
+        try {
+            overlayLauncher.launch(appSpecific)
+        } catch (_: Exception) {
+            try {
+                overlayLauncher.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+            } catch (_: Exception) {
+                try {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.parse("package:$packageName")
+                    })
+                    android.widget.Toast.makeText(
+                        this,
+                        "App info থেকে Special app access > Display over other apps > CandlePilot AI চালু করুন। তারপর অ্যাপে ফিরে আবার বোতাম চাপুন।",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                } catch (_: Exception) {
+                    showOverlayDeniedMessage()
+                }
+            }
+        }
     }
 
     private fun showOverlayDeniedMessage() {
         android.widget.Toast.makeText(
             this,
-            "CandlePilot দেখাতে Settings থেকে “Display over other apps” চালু করুন।",
+            "CandlePilot দেখাতে Settings > Apps > Special app access > Display over other apps > CandlePilot AI > Allow চালু করুন।",
             android.widget.Toast.LENGTH_LONG
         ).show()
     }
