@@ -48,11 +48,35 @@ class MainActivity : ComponentActivity() {
         statsStore = SignalStatsStore(this)
         setContent {
             val stats = remember { mutableStateOf(statsStore.today()) }
+            val scanStatus = remember { mutableStateOf("WAIT • চার্ট স্ক্যানের অপেক্ষায়") }
+            val scanDetail = remember { mutableStateOf("লাইভ সিগন্যাল যাচাই হয়নি") }
+            LaunchedEffect(pipMode) {
+                while (pipMode) {
+                    val prefs = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                    val capturedAt = prefs.getLong(OverlayService.KEY_CAPTURE_TIME, 0L)
+                    val fresh = capturedAt > 0L && System.currentTimeMillis() - capturedAt < 5_000L
+                    val recognized = prefs.getBoolean(OverlayService.KEY_CHART_LIKE, false)
+                    val red = prefs.getInt(OverlayService.KEY_RED_COLUMNS, 0)
+                    val green = prefs.getInt(OverlayService.KEY_GREEN_COLUMNS, 0)
+                    scanStatus.value = if (fresh && recognized) {
+                        "WAIT • চার্ট দেখা যাচ্ছে"
+                    } else {
+                        "WAIT • চার্ট শনাক্ত হয়নি"
+                    }
+                    scanDetail.value = if (fresh && recognized) {
+                        "লাল $red  •  সবুজ $green  |  OHLC যাচাই বাকি"
+                    } else {
+                        "স্ক্রিন ক্যাপচার/চার্ট পরীক্ষা করুন"
+                    }
+                    kotlinx.coroutines.delay(1_000L)
+                }
+            }
             MaterialTheme {
                 if (pipMode) {
                     Surface(Modifier.fillMaxSize(), color = Color(0xFF142334), shape = RoundedCornerShape(24.dp)) {
-                        Box(Modifier.fillMaxSize().padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                            Text("WAIT  •  CandlePilot", color = Color.White, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        Column(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(scanStatus.value, color = Color.White, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            Text(scanDetail.value, color = Color(0xFFB8C7D8), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                     }
                 } else {
