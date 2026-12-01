@@ -20,8 +20,8 @@ class MainActivity : ComponentActivity() {
     private val captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             val service = Intent(this, OverlayService::class.java).apply {
-                putExtra(OverlayService.EXTRA_RESULT_CODE, result.resultCode)
-                putExtra(OverlayService.EXTRA_RESULT_DATA, result.data)
+                putExtra(OverlayService.EXTRA_CODE, result.resultCode)
+                putExtra(OverlayService.EXTRA_DATA, result.data)
             }
             startForegroundService(service)
             finish()
