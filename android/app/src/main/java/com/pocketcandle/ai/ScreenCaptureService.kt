@@ -51,9 +51,9 @@ class ScreenCaptureService : Service() {
                 try { CaptureState.frames += 1; CaptureState.running = true; CaptureState.lastMessage = "স্ক্রিন সংযুক্ত · " + CaptureState.frames + "টি ফ্রেম গ্রহণ" }
                 finally { frame.close() }
             }, handler)
+            projection!!.registerCallback(object : MediaProjection.Callback() { override fun onStop() { stopSelf() } }, handler)
             display = projection!!.createVirtualDisplay("PocketCandleAI", width, height, density, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader!!.surface, null, handler)
             CaptureState.running = true
-            projection!!.registerCallback(object : MediaProjection.Callback() { override fun onStop() { stopSelf() } }, handler)
         } catch (e: Exception) {
             CaptureState.running = false
             CaptureState.lastMessage = "ক্যাপচার চালু হয়নি: " + (e.message ?: "অজানা সমস্যা")
