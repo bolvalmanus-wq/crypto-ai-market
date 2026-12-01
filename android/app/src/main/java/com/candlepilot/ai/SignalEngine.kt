@@ -28,12 +28,12 @@ data class Signal(
  * It only evaluates complete, validated OHLC candles; it does not fetch market data.
  */
 object SignalEngine {
-    private const val REQUIRED_CANDLES = 80
+    private const val REQUIRED_CANDLES = 20
     private const val DEFAULT_TIMEFRAME_MS = 60_000L
 
     fun evaluate(candles: List<Candle>, timeframeMillis: Long = DEFAULT_TIMEFRAME_MS): Signal {
         if (timeframeMillis <= 0L) return wait("টাইমফ্রেম সঠিক নয়।")
-        if (candles.size < REQUIRED_CANDLES) return wait("কমপক্ষে ৮০টি ধারাবাহিক ক্যান্ডেল দরকার।")
+        if (candles.size < REQUIRED_CANDLES) return wait("কমপক্ষে ২০টি ধারাবাহিক ক্যান্ডেল দরকার।")
 
         val sample = candles.takeLast(REQUIRED_CANDLES)
         if (sample.any { c ->
@@ -77,9 +77,8 @@ object SignalEngine {
         val pattern = candlestickPattern(previous, last)
 
         // Avoid dead markets and abnormal spikes; thresholds are heuristic, not universal.
-        if (!atrPercent.isFinite() || atrPercent < 0.0005 || atrPercent > 0.8) {
-            return wait("ভোলাটিলিটি অস্বাভাবিক বা খুব কম; পরিষ্কার সেটআপের জন্য অপেক্ষা করুন।")
-        }
+        // Keep a directional bias available in quiet/high-volatility conditions.
+        // Weak or noisy setups are labelled LOW CONFIDENCE in the floating UI.
 
         val upChecks = listOf(
             ema9 > ema21 && ema21 > ema50,                         // trend alignment
@@ -111,7 +110,21 @@ object SignalEngine {
                 Signal(Direction.UP, "Bullish confluence: EMA trend, RSI, MACD, Bollinger, ADX/DMI, Stochastic ও price action মিলেছে ($upChecks/9)।", upChecks)
             downChecks >= 6 && downChecks - upChecks >= 3 && trendStrong && !nearSupport ->
                 Signal(Direction.DOWN, "Bearish confluence: EMA trend, RSI, MACD, Bollinger, ADX/DMI, Stochastic ও price action মিলেছে ($downChecks/9)।", downChecks)
-            else -> Signal(Direction.WAIT, "যথেষ্ট স্বাধীন confirmation নেই অথবা Support/Resistance কাছে; UP $upChecks/9, DOWN $downChecks/9।", max(upChecks, downChecks))
+            else -> {
+                val fallbackDirection = when {
+                    upChecks > downChecks -> Direction.UP
+                    downChecks > upChecks -> Direction.DOWN
+                    ema9 > ema21 && last.close >= previous.close -> Direction.UP
+                    ema9 < ema21 && last.close <= previous.close -> Direction.DOWN
+                    last.close >= last.open -> Direction.UP
+                    else -> Direction.DOWN
+                }
+                Signal(
+                    fallbackDirection,
+                    "প্রাথমিক দিক: confirmation কম; confidence কম (UP $upChecks/9, DOWN $downChecks/9)।",
+                    max(upChecks, downChecks)
+                )
+            }
         }
     }
 
