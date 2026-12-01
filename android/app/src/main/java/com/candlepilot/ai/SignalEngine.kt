@@ -1,5 +1,10 @@
 package com.candlepilot.ai
 
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
+
 data class Candle(
     val open: Double,
     val high: Double,
@@ -18,23 +23,26 @@ data class Signal(
     val agreementCount: Int = 0
 )
 
-/** Conservative experimental indicator engine. Input must be real, validated OHLC candles. */
+/**
+ * Conservative experimental technical-analysis engine.
+ * It only evaluates complete, validated OHLC candles; it does not fetch market data.
+ */
 object SignalEngine {
-    private const val REQUIRED_CANDLES = 60
+    private const val REQUIRED_CANDLES = 100
     private const val DEFAULT_TIMEFRAME_MS = 60_000L
 
     fun evaluate(candles: List<Candle>, timeframeMillis: Long = DEFAULT_TIMEFRAME_MS): Signal {
-        if (timeframeMillis <= 0L) return Signal(Direction.WAIT, "টাইমফ্রেম সঠিক নয়।")
-        if (candles.size < REQUIRED_CANDLES) return Signal(Direction.WAIT, "অন্তত ৬০টি যাচাইকৃত ক্যান্ডেল দরকার।")
+        if (timeframeMillis <= 0L) return wait("টাইমফ্রেম সঠিক নয়।")
+        if (candles.size < REQUIRED_CANDLES) return wait("কমপক্ষে ১০০টি যাচাইকৃত ক্যান্ডেল দরকার।")
 
         val sample = candles.takeLast(REQUIRED_CANDLES)
         if (sample.any { c ->
                 !c.open.isFinite() || !c.high.isFinite() || !c.low.isFinite() || !c.close.isFinite() ||
                     c.open <= 0.0 || c.high <= 0.0 || c.low <= 0.0 || c.close <= 0.0 ||
-                    c.high < maxOf(c.open, c.close) || c.low > minOf(c.open, c.close) || c.high < c.low
-            }) return Signal(Direction.WAIT, "ক্যান্ডেল ডেটা যাচাই করা যায়নি।")
+                    c.high < max(c.open, c.close) || c.low > min(c.open, c.close) || c.high < c.low
+            }) return wait("ক্যান্ডেল ডেটা যাচাই করা যায়নি।")
         if (sample.zipWithNext().any { (a, b) -> b.timestampMillis - a.timestampMillis != timeframeMillis }) {
-            return Signal(Direction.WAIT, "ক্যান্ডেলের সময়ে বিরতি বা ডুপ্লিকেট আছে।")
+            return wait("ক্যান্ডেলের সময়ে বিরতি বা ডুপ্লিকেট আছে।")
         }
 
         val closes = sample.map { it.close }
@@ -44,56 +52,115 @@ object SignalEngine {
         val ema21 = ema(closes, 21)
         val ema50 = ema(closes, 50)
         val rsi14 = rsi(closes, 14)
-        val macdLine = ema(closes, 12) - ema(closes, 26)
-        val macdSeries = closes.indices.map { i ->
+        val macdValues = closes.indices.map { i ->
             val prefix = closes.take(i + 1)
             ema(prefix, 12) - ema(prefix, 26)
         }
-        val macdHistogram = macdLine - ema(macdSeries, 9)
+        val macdLine = macdValues.last()
+        val macdSignal = ema(macdValues, 9)
+        val macdHistogram = macdLine - macdSignal
 
-        val recent = closes.takeLast(20)
-        val middle = recent.average()
-        val deviation = kotlin.math.sqrt(recent.map { (it - middle) * (it - middle) }.average())
+        val recent20 = sample.takeLast(20)
+        val middle = recent20.map { it.close }.average()
+        val deviation = sqrt(recent20.map { (it.close - middle) * (it.close - middle) }.average())
         val upperBand = middle + 2.0 * deviation
         val lowerBand = middle - 2.0 * deviation
 
-        val bullishBreakout = last.close > last.open && last.close > previous.high
-        val bearishBreakout = last.close < last.open && last.close < previous.low
+        val trend = directionalMovement(sample, 14)
+        val atr = averageTrueRange(sample, 14)
+        val atrPercent = if (last.close > 0.0) atr / last.close * 100.0 else 0.0
+        val stochastic = stochasticK(sample, 14)
+        val support = sample.takeLast(30).minOf { it.low }
+        val resistance = sample.takeLast(30).maxOf { it.high }
+        val range = resistance - support
+        val nearSupport = range > 0.0 && (last.close - support) / range < 0.12
+        val nearResistance = range > 0.0 && (resistance - last.close) / range < 0.12
         val pattern = candlestickPattern(previous, last)
 
+        // Avoid dead markets and abnormal spikes; thresholds are heuristic, not universal.
+        if (!atrPercent.isFinite() || atrPercent < 0.0005 || atrPercent > 0.8) {
+            return wait("ভোলাটিলিটি অস্বাভাবিক বা খুব কম; পরিষ্কার সেটআপের জন্য অপেক্ষা করুন।")
+        }
+
         val upChecks = listOf(
-            ema9 > ema21 && ema21 > ema50,
-            rsi14 in 52.0..68.0,
-            macdHistogram > 0.0,
-            last.close > middle && last.close < upperBand,
-            bullishBreakout,
-            pattern == Direction.UP
-        ).count { it }
-        val downChecks = listOf(
-            ema9 < ema21 && ema21 < ema50,
-            rsi14 in 32.0..48.0,
-            macdHistogram < 0.0,
-            last.close < middle && last.close > lowerBand,
-            bearishBreakout,
-            pattern == Direction.DOWN
+            ema9 > ema21 && ema21 > ema50,                         // trend alignment
+            rsi14 in 52.0..70.0,                                   // momentum
+            macdHistogram > 0.0 && macdLine > 0.0,                 // MACD confirmation
+            last.close > middle && last.close < upperBand,         // Bollinger position
+            trend.adx >= 18.0 && trend.plusDi > trend.minusDi,     // trend strength/direction
+            stochastic in 50.0..85.0,                              // stochastic momentum
+            last.close > previous.high,                            // candle breakout
+            pattern == Direction.UP,                               // price action
+            !nearResistance                                       // room to resistance
         ).count { it }
 
+        val downChecks = listOf(
+            ema9 < ema21 && ema21 < ema50,
+            rsi14 in 30.0..48.0,
+            macdHistogram < 0.0 && macdLine < 0.0,
+            last.close < middle && last.close > lowerBand,
+            trend.adx >= 18.0 && trend.minusDi > trend.plusDi,
+            stochastic in 15.0..50.0,
+            last.close < previous.low,
+            pattern == Direction.DOWN,
+            !nearSupport
+        ).count { it }
+
+        val trendStrong = trend.adx >= 18.0
         return when {
-            upChecks >= 5 -> Signal(Direction.UP, "EMA 9/21/50, RSI 14, MACD, Bollinger Bands ও ক্যান্ডেল প্যাটার্নে অন্তত ৫টি bullish যাচাই মিলেছে।", upChecks)
-            downChecks >= 5 -> Signal(Direction.DOWN, "EMA 9/21/50, RSI 14, MACD, Bollinger Bands ও ক্যান্ডেল প্যাটার্নে অন্তত ৫টি bearish যাচাই মিলেছে।", downChecks)
-            else -> Signal(Direction.WAIT, "ইন্ডিকেটর ও ক্যান্ডেল প্যাটার্নে যথেষ্ট মিল নেই; অপেক্ষা করুন।", maxOf(upChecks, downChecks))
+            upChecks >= 6 && upChecks - downChecks >= 3 && trendStrong && !nearResistance ->
+                Signal(Direction.UP, "Bullish confluence: EMA trend, RSI, MACD, Bollinger, ADX/DMI, Stochastic ও price action মিলেছে ($upChecks/9)।", upChecks)
+            downChecks >= 6 && downChecks - upChecks >= 3 && trendStrong && !nearSupport ->
+                Signal(Direction.DOWN, "Bearish confluence: EMA trend, RSI, MACD, Bollinger, ADX/DMI, Stochastic ও price action মিলেছে ($downChecks/9)।", downChecks)
+            else -> Signal(Direction.WAIT, "যথেষ্ট স্বাধীন confirmation নেই অথবা Support/Resistance কাছে; UP $upChecks/9, DOWN $downChecks/9।", max(upChecks, downChecks))
         }
     }
 
+    private data class Dmi(val adx: Double, val plusDi: Double, val minusDi: Double)
+
+    private fun directionalMovement(candles: List<Candle>, period: Int): Dmi {
+        val moves = candles.zipWithNext().map { (a, b) ->
+            val up = b.high - a.high
+            val down = a.low - b.low
+            val plus = if (up > down && up > 0.0) up else 0.0
+            val minus = if (down > up && down > 0.0) down else 0.0
+            Triple(plus, minus, trueRange(a, b))
+        }.takeLast(period * 2)
+        if (moves.size < period) return Dmi(0.0, 0.0, 0.0)
+        val plusSum = moves.sumOf { it.first }
+        val minusSum = moves.sumOf { it.second }
+        val trSum = moves.sumOf { it.third }
+        if (trSum <= 0.0) return Dmi(0.0, 0.0, 0.0)
+        val plusDi = plusSum / trSum * 100.0
+        val minusDi = minusSum / trSum * 100.0
+        val dx = if (plusDi + minusDi == 0.0) 0.0 else abs(plusDi - minusDi) / (plusDi + minusDi) * 100.0
+        return Dmi(dx, plusDi, minusDi)
+    }
+
+    private fun averageTrueRange(candles: List<Candle>, period: Int): Double {
+        val values = candles.zipWithNext().map { (a, b) -> trueRange(a, b) }.takeLast(period)
+        return if (values.isEmpty()) 0.0 else values.average()
+    }
+
+    private fun trueRange(previous: Candle, current: Candle): Double =
+        max(current.high - current.low, max(abs(current.high - previous.close), abs(current.low - previous.close)))
+
+    private fun stochasticK(candles: List<Candle>, period: Int): Double {
+        val window = candles.takeLast(period)
+        val highest = window.maxOf { it.high }
+        val lowest = window.minOf { it.low }
+        return if (highest <= lowest) 50.0 else (window.last().close - lowest) / (highest - lowest) * 100.0
+    }
+
     private fun candlestickPattern(previous: Candle, current: Candle): Direction? {
-        val prevBody = kotlin.math.abs(previous.close - previous.open)
-        val body = kotlin.math.abs(current.close - current.open)
-        val upperWick = current.high - maxOf(current.open, current.close)
-        val lowerWick = minOf(current.open, current.close) - current.low
+        val previousBody = abs(previous.close - previous.open)
+        val body = max(abs(current.close - current.open), 1e-12)
+        val upperWick = current.high - max(current.open, current.close)
+        val lowerWick = min(current.open, current.close) - current.low
         val bullishEngulfing = previous.close < previous.open && current.close > current.open &&
-            current.open <= previous.close && current.close >= previous.open && body >= prevBody
+            current.open <= previous.close && current.close >= previous.open && body >= previousBody
         val bearishEngulfing = previous.close > previous.open && current.close < current.open &&
-            current.open >= previous.close && current.close <= previous.open && body >= prevBody
+            current.open >= previous.close && current.close <= previous.open && body >= previousBody
         val hammer = lowerWick >= body * 2.0 && upperWick <= body && current.close > current.open
         val shootingStar = upperWick >= body * 2.0 && lowerWick <= body && current.close < current.open
         return when {
@@ -118,4 +185,6 @@ object SignalEngine {
         val relativeStrength = averageGain / averageLoss
         return 100.0 - (100.0 / (1.0 + relativeStrength))
     }
+
+    private fun wait(reason: String) = Signal(Direction.WAIT, reason)
 }
