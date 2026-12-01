@@ -1,6 +1,6 @@
 // Conservative bridge between the validated research brain and production signal decisions.
 // It can only preserve or veto an existing LONG/SHORT signal; it never creates a new entry.
-const SCHEMA="v2-brain-features-6";
+const SCHEMA="v2-brain-features-7";
 export function isValidatedLiveBrain(model){
   const v=model?.validation;
   if(model?.schema!==SCHEMA||Number(model.samples)<4000||!v)return false;

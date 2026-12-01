@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {evaluateLiveBrainGate,isValidatedLiveBrain} from "../live-brain-gate.js";
-const readyModel={schema:"v2-brain-features-6",samples:4000,validation:{samples:80,balancedAccuracy:.58,
+const readyModel={schema:"v2-brain-features-7",samples:4000,validation:{samples:80,balancedAccuracy:.58,
   logLoss:.62,baselineLogLoss:.68,brier:.21,baselineBrier:.24,
   byDirection:{LONG:{samples:20,accuracy:.55},SHORT:{samples:20,accuracy:.56}}}};
 test("brain is not allowed into live gate before all 4000 samples and full validation",()=>{
