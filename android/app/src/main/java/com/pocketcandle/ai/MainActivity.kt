@@ -13,6 +13,7 @@ import android.widget.TextView
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
+    private lateinit var analysis: TextView
     private val requestCapture = 4102
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -21,11 +22,18 @@ class MainActivity : Activity() {
         val title = TextView(this).apply { text = "Pocket Candle AI"; textSize = 26f; setTextColor(Color.WHITE); gravity = Gravity.CENTER }
         val intro = TextView(this).apply { text = "নিজস্ব ক্যান্ডেল বিশ্লেষণ\nপ্রথম লক্ষ্য: EUR/USD · M1"; textSize = 16f; setTextColor(Color.LTGRAY); gravity = Gravity.CENTER; setPadding(0,20,0,24) }
         status = TextView(this).apply { text = CaptureState.lastMessage; textSize = 14f; setTextColor(Color.YELLOW); gravity = Gravity.CENTER; setPadding(0,16,0,16) }
+        analysis = TextView(this).apply { text = CaptureState.analysisSummary; textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(12,18,12,18) }
         val start = Button(this).apply { text = "Pocket Option স্ক্রিন সংযুক্ত করো"; setOnClickListener { val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager; startActivityForResult(mgr.createScreenCaptureIntent(), requestCapture) } }
         val stop = Button(this).apply { text = "স্ক্রিন দেখা বন্ধ করো"; setOnClickListener { stopService(Intent(this@MainActivity, ScreenCaptureService::class.java)); status.text = "স্ক্রিন শেয়ারিং বন্ধ" } }
-        val note = TextView(this).apply { text = "Android-এর অনুমতি ছাড়া স্ক্রিন দেখা হবে না। এই প্রাথমিক সংস্করণ শুধু স্ক্রিন ফ্রেম গ্রহণ করে; ক্যান্ডেল পূর্বাভাস এখনো চালু নয়। কোনো ট্রেড বাটন চাপবে না।"; textSize = 13f; setTextColor(Color.LTGRAY); setPadding(0,26,0,0) }
-        root.addView(title); root.addView(intro); root.addView(status); root.addView(start); root.addView(stop); root.addView(note)
+        val note = TextView(this).apply { text = "Android-এর অনুমতি ছাড়া স্ক্রিন দেখা হবে না। এই প্রাথমিক সংস্করণ স্ক্রিন থেকে সম্ভাব্য লাল-সবুজ ক্যান্ডেল শনাক্ত করার পরীক্ষা করছে; পরবর্তী ক্যান্ডেলের পূর্বাভাস এখনো চালু নয়। কোনো ট্রেড বাটন চাপবে না।"; textSize = 13f; setTextColor(Color.LTGRAY); setPadding(0,26,0,0) }
+        root.addView(title); root.addView(intro); root.addView(status); root.addView(analysis); root.addView(start); root.addView(stop); root.addView(note)
         setContentView(root)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::status.isInitialized) status.text = CaptureState.lastMessage
+        if (::analysis.isInitialized) analysis.text = CaptureState.analysisSummary
     }
 
     @Deprecated("Deprecated API retained for broad device compatibility")
