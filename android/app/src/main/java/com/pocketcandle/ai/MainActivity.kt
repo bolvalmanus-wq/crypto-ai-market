@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Build
 import android.provider.Settings
 import android.net.Uri
 import android.view.Gravity
@@ -42,20 +43,26 @@ class MainActivity : Activity() {
         setContentView(scroll)
     }
 
+    private fun startOverlayService() {
+        val intent = Intent(this, FloatingControlService::class.java)
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+    }
+
     private fun enableOverlay() {
         if (BuildVersion.atLeastM && !Settings.canDrawOverlays(this)) {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         } else {
-            startService(Intent(this, FloatingControlService::class.java))
+            startOverlayService()
             status.text = "ভাসমান বাটন চালু · বিশ্লেষকের সংকেতের অপেক্ষায়"
         }
     }
 
     override fun onResume() {
         super.onResume()
-        if (::status.isInitialized && (!BuildVersion.atLeastM || Settings.canDrawOverlays(this))) {
-            startService(Intent(this, FloatingControlService::class.java))
-            status.text = "ভাসমান বাটন প্রস্তুত · ডেটা না এলে WAIT"
+        if (::status.isInitialized) {
+            status.text = if (!BuildVersion.atLeastM || Settings.canDrawOverlays(this))
+                "ভাসমান বাটনের অনুমতি আছে · চালু করতে বোতাম চাপুন"
+            else "ভাসমান বাটনের অনুমতি প্রয়োজন"
         }
     }
 
