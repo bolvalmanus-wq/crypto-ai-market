@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
         statsStore = SignalStatsStore(this)
         setContent {
             val stats = remember { mutableStateOf(statsStore.today()) }
-            val scanStatus = remember { mutableStateOf("WAIT • চার্ট স্ক্যানের অপেক্ষায়") }
+            val scanStatus = remember { mutableStateOf("LOW DATA") }
             val scanDetail = remember { mutableStateOf("লাইভ সিগন্যাল যাচাই হয়নি") }
             val timeframe = remember {
                 mutableStateOf(getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
@@ -65,27 +65,49 @@ class MainActivity : ComponentActivity() {
                     val candleCount = prefs.getInt(OverlayService.KEY_CANDLE_COUNT, 0)
                     val direction = prefs.getString(OverlayService.KEY_SIGNAL_DIRECTION, "WAIT") ?: "WAIT"
                     val reason = prefs.getString(OverlayService.KEY_SIGNAL_REASON, "ডেটার অপেক্ষায়") ?: "ডেটার অপেক্ষায়"
-                    scanStatus.value = if (!fresh || !recognized || candleCount < 80) {
-                        "WAIT"
+                    scanStatus.value = if (!fresh || !recognized || candleCount < 20) {
+                        "LOW DATA"
                     } else when (direction) {
                         "UP" -> "UP ↑"
                         "DOWN" -> "DOWN ↓"
-                        else -> "WAIT"
+                        else -> "LOW CONFIDENCE"
                     }
-                    scanDetail.value = if (fresh) {
-                        "$candleCount candles • লাল $red / সবুজ $green • $reason"
+                    scanDetail.value = if (fresh && recognized && candleCount >= 20) {
+                        (if (timeframe == 120_000L) "M2" else "M1") + " • " + candleCount + " candles • " +
+                            (if (reason.contains("confidence কম")) "LOW CONFIDENCE" else "LIVE BIAS")
                     } else {
-                        "স্ক্রিন ক্যাপচার/চার্ট পরীক্ষা করুন"
+                        "চার্ট/স্ক্রিন ক্যাপচার পরীক্ষা করুন"
                     }
                     kotlinx.coroutines.delay(1_000L)
                 }
             }
             MaterialTheme {
                 if (pipMode) {
-                    Surface(Modifier.fillMaxSize(), color = Color(0xFF142334), shape = RoundedCornerShape(24.dp)) {
-                        Column(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(scanStatus.value, color = Color.White, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                            Text(scanDetail.value, color = Color(0xFFB8C7D8), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    Surface(
+                        Modifier.fillMaxSize(),
+                        color = Color(0xFF101B2A),
+                        shape = RoundedCornerShape(18.dp),
+                        tonalElevation = 8.dp
+                    ) {
+                        Column(
+                            Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("CANDLEPILOT  •  NEXT CANDLE", color = Color(0xFF91A8C2),
+                                style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            Text(
+                                scanStatus.value,
+                                color = when {
+                                    scanStatus.value.startsWith("UP") -> Color(0xFF35D07F)
+                                    scanStatus.value.startsWith("DOWN") -> Color(0xFFFF655F)
+                                    else -> Color(0xFFFFC45C)
+                                },
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1
+                            )
+                            Text(scanDetail.value, color = Color(0xFFB8C7D8),
+                                style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                     }
                 } else {
@@ -127,7 +149,7 @@ class MainActivity : ComponentActivity() {
                             OutlinedButton(onClick = { if (statsStore.markLatestPending(false)) stats.value = statsStore.today() }, enabled = stats.value.pending > 0, modifier = Modifier.fillMaxWidth()) { Text("সর্বশেষ সিদ্ধান্ত ভুল হিসেবে চিহ্নিত করুন") }
                             TextButton(onClick = { stats.value = statsStore.today() }) { Text("হিসাব রিফ্রেশ করুন") }
                             Spacer(Modifier.height(18.dp))
-                            Text("EMA 9/21/50, RSI 14, MACD, Bollinger Bands, bullish/bearish engulfing, hammer ও shooting-star প্যাটার্ন ইঞ্জিনে যুক্ত। তবে Pocket Option স্ক্রিন থেকে নির্ভরযোগ্য OHLC ক্যান্ডেল এখনো শনাক্ত হয় না; তাই লাইভ সিগন্যালের বদলে WAIT দেখাবে।", style = MaterialTheme.typography.bodySmall)
+                            Text("চার্টের দৃশ্যমান পিক্সেল থেকে আনুমানিক ক্যান্ডেল তৈরি করে EMA, RSI, MACD, Bollinger Bands, ADX/DMI, ATR, Stochastic ও ক্যান্ডেল প্যাটার্ন বিশ্লেষণ করা হয়। ২০টির কম ক্যান্ডেল বা স্ক্যান ব্যর্থ হলে LOW DATA দেখাবে। সিগন্যাল পরীক্ষামূলক; এটি আসল OHLC/OTC ডেটা নয় এবং নির্ভুলতার নিশ্চয়তা দেয় না।", style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.height(14.dp))
                             Text("Android Picture-in-Picture ব্যবহার করা হয়। Screen Capture অনুমতি প্রতিবার চালুর সময় চাইতে পারে।", style = MaterialTheme.typography.bodySmall)
                         }
@@ -153,7 +175,7 @@ class MainActivity : ComponentActivity() {
     private fun enterFloatingWindow() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
-                val params = PictureInPictureParams.Builder().setAspectRatio(Rational(23, 10)).build()
+                val params = PictureInPictureParams.Builder().setAspectRatio(Rational(239, 100)).build()
                 enterPictureInPictureMode(params)
             } catch (_: Exception) {
                 android.widget.Toast.makeText(this, "এই ফোনে Picture-in-Picture চালু করা যায়নি। ফোনের Picture-in-Picture সেটিংস পরীক্ষা করুন।", android.widget.Toast.LENGTH_LONG).show()
