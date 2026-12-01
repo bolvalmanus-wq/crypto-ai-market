@@ -68,13 +68,12 @@ class MainActivity : ComponentActivity() {
                     scanStatus.value = if (!fresh || !recognized || candleCount < 20) {
                         "LOW DATA"
                     } else when (direction) {
-                        "UP" -> "UP ↑"
-                        "DOWN" -> "DOWN ↓"
+                        "UP" -> "LONG ↑"
+                        "DOWN" -> "SHORT ↓"
                         else -> "LOW CONFIDENCE"
                     }
                     scanDetail.value = if (fresh && recognized && candleCount >= 20) {
-                        (if (timeframe.value == 120_000L) "M2" else "M1") + " • " + candleCount + " candles • " +
-                            (if (reason.contains("confidence কম")) "LOW CONFIDENCE" else "LIVE BIAS")
+                        (if (timeframe.value == 120_000L) "M2" else "M1") + " • " + candleCount + " candles • " + reason.substringBefore("(").take(38)
                     } else {
                         "চার্ট/স্ক্রিন ক্যাপচার পরীক্ষা করুন"
                     }
@@ -99,8 +98,8 @@ class MainActivity : ComponentActivity() {
                             Text(
                                 scanStatus.value,
                                 color = when {
-                                    scanStatus.value.startsWith("UP") -> Color(0xFF35D07F)
-                                    scanStatus.value.startsWith("DOWN") -> Color(0xFFFF655F)
+                                    scanStatus.value.startsWith("LONG") -> Color(0xFF35D07F)
+                                    scanStatus.value.startsWith("SHORT") -> Color(0xFFFF655F)
                                     else -> Color(0xFFFFC45C)
                                 },
                                 style = MaterialTheme.typography.titleLarge,
