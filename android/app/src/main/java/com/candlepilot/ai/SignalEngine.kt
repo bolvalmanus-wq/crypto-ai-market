@@ -28,12 +28,12 @@ data class Signal(
  * It only evaluates complete, validated OHLC candles; it does not fetch market data.
  */
 object SignalEngine {
-    private const val REQUIRED_CANDLES = 100
+    private const val REQUIRED_CANDLES = 4_000
     private const val DEFAULT_TIMEFRAME_MS = 60_000L
 
     fun evaluate(candles: List<Candle>, timeframeMillis: Long = DEFAULT_TIMEFRAME_MS): Signal {
         if (timeframeMillis <= 0L) return wait("টাইমফ্রেম সঠিক নয়।")
-        if (candles.size < REQUIRED_CANDLES) return wait("কমপক্ষে ১০০টি যাচাইকৃত ক্যান্ডেল দরকার।")
+        if (candles.size < REQUIRED_CANDLES) return wait("কমপক্ষে ৪,০০০টি যাচাইকৃত ক্যান্ডেল দরকার।")
 
         val sample = candles.takeLast(REQUIRED_CANDLES)
         if (sample.any { c ->
@@ -52,10 +52,9 @@ object SignalEngine {
         val ema21 = ema(closes, 21)
         val ema50 = ema(closes, 50)
         val rsi14 = rsi(closes, 14)
-        val macdValues = closes.indices.map { i ->
-            val prefix = closes.take(i + 1)
-            ema(prefix, 12) - ema(prefix, 26)
-        }
+        val fastEmaSeries = emaSeries(closes, 12)
+        val slowEmaSeries = emaSeries(closes, 26)
+        val macdValues = closes.indices.map { fastEmaSeries[it] - slowEmaSeries[it] }
         val macdLine = macdValues.last()
         val macdSignal = ema(macdValues, 9)
         val macdHistogram = macdLine - macdSignal
@@ -178,11 +177,21 @@ object SignalEngine {
         }
     }
 
-    private fun ema(values: List<Double>, period: Int): Double {
-        if (values.isEmpty()) return Double.NaN
+    private fun emaSeries(values: List<Double>, period: Int): List<Double> {
+        if (values.isEmpty()) return emptyList()
         val alpha = 2.0 / (period + 1.0)
-        return values.drop(1).fold(values.first()) { previous, value -> alpha * value + (1.0 - alpha) * previous }
+        val output = ArrayList<Double>(values.size)
+        var current = values.first()
+        output.add(current)
+        for (value in values.drop(1)) {
+            current = alpha * value + (1.0 - alpha) * current
+            output.add(current)
+        }
+        return output
     }
+
+    private fun ema(values: List<Double>, period: Int): Double =
+        emaSeries(values, period).lastOrNull() ?: Double.NaN
 
     private fun rsi(values: List<Double>, period: Int): Double {
         val changes = values.zipWithNext { a, b -> b - a }.takeLast(period)
