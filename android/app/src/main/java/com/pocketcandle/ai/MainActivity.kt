@@ -10,8 +10,9 @@ import android.os.Looper
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.provider.Settings
+import android.net.Uri
 import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -29,13 +30,14 @@ class MainActivity : Activity() {
     private val refresh = object : Runnable {
         override fun run() {
             if (!::status.isInitialized) return
-            status.text = if (CaptureState.running) "●  স্ক্রিন সংযুক্ত · ${CaptureState.frames} ফ্রেম" else CaptureState.lastMessage
+            status.text = if (CaptureState.running) "● স্ক্রিন সংযুক্ত · ${CaptureState.frames} ফ্রেম" else CaptureState.lastMessage
             status.setTextColor(if (CaptureState.running) Color.rgb(52,211,153) else Color.rgb(246,190,92))
             chart.setCandles(CaptureState.lastCandles)
             detected.text = CaptureState.detectedCandles.toString()
             green.text = CaptureState.greenCandles.toString()
             red.text = CaptureState.redCandles.toString()
-            forecast.text = if (CaptureState.detectedCandles >= 5) "এখনো পূর্বাভাস চালু নয়\nক্যান্ডেলের সঠিক Open/Close ও সময় যাচাই চলছে" else "পর্যাপ্ত ক্যান্ডেল ডেটা পাওয়া যায়নি\nস্ক্রিন সংযুক্ত করে চার্ট পরিষ্কার রাখো"
+            forecast.text = if (!CaptureState.analysisEnabled) "AI বিশ্লেষণ বন্ধ · ভাসমান বাটনে START চাপো"
+                else "এখনো নির্ভরযোগ্য পূর্বাভাস চালু নয়\nচার্টের OHLC ও সময় শনাক্তকরণ যাচাই চলছে"
             ui.postDelayed(this, 700)
         }
     }
@@ -44,15 +46,12 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(10,18,32)
         window.navigationBarColor = Color.rgb(10,18,32)
-        window.decorView.systemUiVisibility = 0
-
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(20), dp(18), dp(24))
             setBackgroundColor(Color.rgb(10,18,32))
         }
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(page) }
-
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val heading = column().apply {
             addView(text("Pocket Candle AI", 25f, Color.WHITE, true))
@@ -61,98 +60,65 @@ class MainActivity : Activity() {
         header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(pill("ANDROID 15", Color.rgb(22,76,62), Color.rgb(73,222,166)))
         page.addView(header)
-        page.addView(text("নিজস্ব ক্যান্ডেল বিশ্লেষণ · EUR/USD · M1", 14f, Color.rgb(190,205,224), false).apply { setPadding(0, dp(12), 0, dp(16)) })
-
+        page.addView(text("Pocket Option · Live chart observation", 14f, Color.rgb(190,205,224), false).apply { setPadding(0, dp(12), 0, dp(16)) })
         status = text(CaptureState.lastMessage, 13f, Color.rgb(246,190,92), true)
-        val statusCard = card().apply { addView(status) }
-        page.addView(statusCard, margin(0,0,0,12))
-
-        page.addView(sectionTitle("LIVE CHART · স্ক্রিন থেকে শনাক্ত"))
+        page.addView(card().apply { addView(status) }, margin(0,0,0,12))
+        page.addView(sectionTitle("LIVE CHART · SCREEN CAPTURE"))
         chart = CandleChartView(this)
-        val chartCard = card().apply { addView(chart, LinearLayout.LayoutParams(-1, dp(245))) }
-        page.addView(chartCard, margin(0,8,0,14))
-
+        page.addView(card().apply { addView(chart, LinearLayout.LayoutParams(-1, dp(245))) }, margin(0,8,0,14))
         page.addView(sectionTitle("ক্যান্ডেল পর্যবেক্ষণ"))
         val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        detected = text("0", 25f, Color.WHITE, true)
-        green = text("0", 25f, Color.rgb(52,211,153), true)
-        red = text("0", 25f, Color.rgb(248,105,112), true)
-        stats.addView(statCard("শনাক্ত", detected), LinearLayout.LayoutParams(0, dp(82), 1f).apply { marginEnd = dp(6) })
-        stats.addView(statCard("সবুজ", green), LinearLayout.LayoutParams(0, dp(82), 1f).apply { marginEnd = dp(6) })
-        stats.addView(statCard("লাল", red), LinearLayout.LayoutParams(0, dp(82), 1f))
-        page.addView(stats, margin(0,8,0,14))
-
-        page.addView(sectionTitle("NEXT CANDLE PREDICTION"))
-        forecast = text("পর্যাপ্ত ক্যান্ডেল ডেটা পাওয়া যায়নি\nস্ক্রিন সংযুক্ত করে চার্ট পরিষ্কার রাখো", 17f, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(24), dp(12), dp(24))
+        detected = text("0",25f,Color.WHITE,true); green = text("0",25f,Color.rgb(52,211,153),true); red = text("0",25f,Color.rgb(248,105,112),true)
+        stats.addView(statCard("শনাক্ত",detected),LinearLayout.LayoutParams(0,dp(82),1f).apply{marginEnd=dp(6)})
+        stats.addView(statCard("সবুজ",green),LinearLayout.LayoutParams(0,dp(82),1f).apply{marginEnd=dp(6)})
+        stats.addView(statCard("লাল",red),LinearLayout.LayoutParams(0,dp(82),1f))
+        page.addView(stats,margin(0,8,0,14))
+        page.addView(sectionTitle("NEXT CANDLE · 1 MINUTE"))
+        forecast = text("AI বিশ্লেষণ বন্ধ",19f,Color.WHITE,true).apply{gravity=Gravity.CENTER;setPadding(dp(12),dp(24),dp(12),dp(24))}
+        page.addView(card(Color.rgb(24,39,61)).apply{addView(forecast);addView(text("পরীক্ষিত ক্যান্ডেল ডেটা ছাড়া UP/DOWN সংকেত দেখানো হবে না।",12f,Color.rgb(246,198,106),false))},margin(0,8,0,14))
+        page.addView(sectionTitle("প্রথমবারের সেটআপ"))
+        val capture = Button(this).apply {
+            text = "১ · Pocket Option স্ক্রিন সংযুক্ত করো"; isAllCaps = false
+            setOnClickListener { val mgr=getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager; startActivityForResult(mgr.createScreenCaptureIntent(),requestCapture) }
         }
-        val forecastCard = card(Color.rgb(24,39,61)).apply {
-            addView(forecast)
-            addView(text("ভুল সংকেত এড়াতে যাচাই শেষ না হওয়া পর্যন্ত LONG/SHORT দেখানো হবে না।", 12f, Color.rgb(246,198,106), false).apply { gravity = Gravity.CENTER; setPadding(dp(8),0,dp(8),dp(8)) })
-        }
-        page.addView(forecastCard, margin(0,8,0,14))
-
-        page.addView(sectionTitle("স্ক্রিন সংযোগ"))
-        val start = Button(this).apply {
-            text = "Pocket Option স্ক্রিন সংযুক্ত করো"
-            isAllCaps = false
-            textSize = 15f
+        val floating = Button(this).apply {
+            text = "২ · ভাসমান AI বাটন চালু করো"; isAllCaps = false
             setOnClickListener {
-                val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                startActivityForResult(mgr.createScreenCaptureIntent(), requestCapture)
+                if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this@MainActivity)) {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                } else {
+                    startService(Intent(this@MainActivity,FloatingControlService::class.java))
+                }
             }
         }
-        val stop = Button(this).apply {
-            text = "স্ক্রিন দেখা বন্ধ করো"
-            isAllCaps = false
-            setOnClickListener { stopService(Intent(this@MainActivity, ScreenCaptureService::class.java)); status.text = "স্ক্রিন শেয়ারিং বন্ধ" }
+        val stopCapture = Button(this).apply {
+            text = "স্ক্রিন সংযোগ বন্ধ করো"; isAllCaps = false
+            setOnClickListener { stopService(Intent(this@MainActivity,ScreenCaptureService::class.java)); CaptureState.analysisEnabled=false; status.text="স্ক্রিন শেয়ারিং বন্ধ" }
         }
-        page.addView(start, margin(0,8,0,4))
-        page.addView(stop, margin(0,0,0,12))
-        page.addView(text("গোপনীয়তা: স্ক্রিন ফ্রেম ফোনেই বিশ্লেষণ হয়; এই সংস্করণে ছবি সার্ভারে পাঠানো হয় না এবং কোনো ট্রেড বাটন চাপা হয় না। ক্যান্ডেল শনাক্তকরণ এখনো প্রাথমিক, পরীক্ষামূলক পর্যায়ে।", 12f, Color.rgb(143,164,190), false))
+        page.addView(capture,margin(0,8,0,4)); page.addView(floating,margin(0,4,0,4)); page.addView(stopCapture,margin(0,4,0,12))
+        page.addView(text("ব্যবহার: প্রথমে স্ক্রিন সংযোগ ও ভাসমান বাটনের অনুমতি দাও। Pocket Option খুলে AI বাটনে START চাপো। STOP চাপলে বিশ্লেষণ থামবে। এই সংস্করণে ক্যান্ডেল শনাক্তকরণ পরীক্ষামূলক; এখনো বাস্তব পূর্বাভাস বা সঠিক-ভুলের ট্র্যাকিং চালু নয়।",12f,Color.rgb(143,164,190),false))
         setContentView(scroll)
     }
 
-    private fun sectionTitle(s: String) = text(s, 12f, Color.rgb(143,164,190), true)
-    private fun text(s: String, size: Float, color: Int, bold: Boolean) = TextView(this).apply {
-        text = s; textSize = size; setTextColor(color)
-        if (bold) typeface = Typeface.create("sans-serif", Typeface.BOLD)
-    }
-    private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    private fun card(color: Int = Color.rgb(20,33,52)) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(14), dp(13), dp(14), dp(13))
-        background = GradientDrawable().apply { setColor(color); cornerRadius = dp(17).toFloat() }
-    }
-    private fun pill(label: String, bg: Int, fg: Int) = TextView(this).apply {
-        text = label; textSize = 10f; typeface = Typeface.DEFAULT_BOLD; setTextColor(fg)
-        setPadding(dp(10),dp(7),dp(10),dp(7))
-        background = GradientDrawable().apply { setColor(bg); cornerRadius = dp(30).toFloat() }
-    }
-    private fun statCard(label: String, value: TextView) = card().apply {
-        addView(text(label, 11f, Color.rgb(143,164,190), false))
-        addView(value)
-    }
-    private fun margin(l: Int,t: Int,r: Int,b: Int) = LinearLayout.LayoutParams(-1,-2).apply {
-        setMargins(dp(l),dp(t),dp(r),dp(b))
-    }
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    override fun onResume() { super.onResume(); ui.removeCallbacks(refresh); ui.post(refresh) }
-    override fun onPause() { ui.removeCallbacks(refresh); super.onPause() }
-    override fun onDestroy() { ui.removeCallbacks(refresh); super.onDestroy() }
+    private fun sectionTitle(s:String)=text(s,12f,Color.rgb(143,164,190),true)
+    private fun text(s:String,size:Float,color:Int,bold:Boolean)=TextView(this).apply{text=s;textSize=size;setTextColor(color);if(bold)typeface=Typeface.create("sans-serif",Typeface.BOLD)}
+    private fun column()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+    private fun card(color:Int=Color.rgb(20,33,52))=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(13),dp(14),dp(13));background=GradientDrawable().apply{setColor(color);cornerRadius=dp(17).toFloat()}}
+    private fun pill(label:String,bg:Int,fg:Int)=TextView(this).apply{text=label;textSize=10f;typeface=Typeface.DEFAULT_BOLD;setTextColor(fg);setPadding(dp(10),dp(7),dp(10),dp(7));background=GradientDrawable().apply{setColor(bg);cornerRadius=dp(30).toFloat()}}
+    private fun statCard(label:String,value:TextView)=card().apply{addView(text(label,11f,Color.rgb(143,164,190),false));addView(value)}
+    private fun margin(l:Int,t:Int,r:Int,b:Int)=LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(l),dp(t),dp(r),dp(b))}
+    private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
+    override fun onResume(){super.onResume();ui.removeCallbacks(refresh);ui.post(refresh)}
+    override fun onPause(){ui.removeCallbacks(refresh);super.onPause()}
+    override fun onDestroy(){ui.removeCallbacks(refresh);super.onDestroy()}
 
     @Deprecated("Deprecated API retained for broad device compatibility")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == requestCapture && resultCode == RESULT_OK && data != null) {
-            val svc = Intent(this, ScreenCaptureService::class.java).apply {
-                putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
-                putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
-            }
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(svc) else startService(svc)
-            status.text = "স্ক্রিন অনুমোদিত হয়েছে; ক্যাপচার চালু হচ্ছে"
-        } else if (requestCode == requestCapture) status.text = "স্ক্রিন অনুমতি দেওয়া হয়নি"
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==requestCapture && resultCode==RESULT_OK && data!=null){
+            val svc=Intent(this,ScreenCaptureService::class.java).apply{putExtra(ScreenCaptureService.EXTRA_RESULT_CODE,resultCode);putExtra(ScreenCaptureService.EXTRA_RESULT_DATA,data)}
+            if(Build.VERSION.SDK_INT>=26)startForegroundService(svc) else startService(svc)
+            status.text="স্ক্রিন অনুমোদিত হয়েছে; ক্যাপচার চালু হচ্ছে"
+        } else if(requestCode==requestCapture) status.text="স্ক্রিন অনুমতি দেওয়া হয়নি"
     }
 }
