@@ -1,6 +1,12 @@
 name: CandlePilot Android build
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "android/**"
+      - ".github/workflows/candlepilot-android.yml"
   push:
     branches:
       - feature/candlepilot-android
