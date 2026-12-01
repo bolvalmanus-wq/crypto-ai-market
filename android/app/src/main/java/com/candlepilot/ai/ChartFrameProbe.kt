@@ -112,6 +112,8 @@ object ChartFrameProbe {
         }
         // Omit the right-most group because it is usually still forming.
         val closedGroups = groups.dropLast(1)
+        // Anchor candle timestamps to timeframe boundaries; do not slide on every scan.
+        val currentCandleStart = nowMillis - (nowMillis % timeframeMillis)
         val candles = closedGroups.mapIndexed { index, group ->
             val color = group.first().color
             val topY = group.minOf { it.top }
@@ -124,7 +126,7 @@ object ChartFrameProbe {
             val bodyBottom = priceAt(bodyBottomY, height)
             val open = if (color == GREEN) bodyBottom else bodyTop
             val close = if (color == GREEN) bodyTop else bodyBottom
-            val timestamp = nowMillis - (closedGroups.size - index) * timeframeMillis
+            val timestamp = currentCandleStart - (closedGroups.size - index) * timeframeMillis
             Candle(
                 open = open,
                 high = max(high, max(open, close)),
