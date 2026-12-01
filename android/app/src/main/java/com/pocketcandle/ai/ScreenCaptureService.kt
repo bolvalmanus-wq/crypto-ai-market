@@ -48,8 +48,21 @@ class ScreenCaptureService : Service() {
             reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             reader!!.setOnImageAvailableListener({ source ->
                 val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
-                try { CaptureState.frames += 1; CaptureState.running = true; CaptureState.lastMessage = "স্ক্রিন সংযুক্ত · " + CaptureState.frames + "টি ফ্রেম গ্রহণ" }
-                finally { frame.close() }
+                try {
+                    CaptureState.frames += 1
+                    CaptureState.running = true
+                    CaptureState.lastMessage = "স্ক্রিন সংযুক্ত · " + CaptureState.frames + "টি ফ্রেম গ্রহণ"
+                    val now = System.currentTimeMillis()
+                    if (now - CaptureState.lastAnalysisAt >= 700L) {
+                        CaptureState.lastAnalysisAt = now
+                        val candles = CandleVision.detect(frame)
+                        CaptureState.detectedCandles = candles.size
+                        CaptureState.greenCandles = candles.count { it.direction == "GREEN" }
+                        CaptureState.redCandles = candles.count { it.direction == "RED" }
+                        CaptureState.analysisSummary = if (candles.isEmpty()) "চার্টের ক্যান্ডেল এখনো শনাক্ত হয়নি · চার্টের এলাকা সেট করতে হবে"
+                            else "সম্ভাব্য ক্যান্ডেল: " + candles.size + " · সবুজ: " + CaptureState.greenCandles + " · লাল: " + CaptureState.redCandles
+                    }
+                } finally { frame.close() }
             }, handler)
             projection!!.registerCallback(object : MediaProjection.Callback() { override fun onStop() { stopSelf() } }, handler)
             display = projection!!.createVirtualDisplay("PocketCandleAI", width, height, density, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader!!.surface, null, handler)
