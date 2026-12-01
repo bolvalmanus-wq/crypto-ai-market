@@ -22,7 +22,7 @@ class SignalEngineTest {
 
     @Test
     fun candleTimeGapAlwaysWaits() {
-        val candles = (0 until 60).map { i ->
+        val candles = (0 until 80).map { i ->
             val timestamp = if (i == 30) i * 60_000L + 1_000L else i * 60_000L
             Candle(1.0, 1.01, 0.99, 1.0, timestamp)
         }
