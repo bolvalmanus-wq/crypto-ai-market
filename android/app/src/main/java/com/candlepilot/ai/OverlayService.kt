@@ -64,7 +64,7 @@ class OverlayService : Service() {
                         val signal = if (result.hasChartLikeContent) {
                             SignalEngine.evaluate(result.candles, timeframe)
                         } else {
-                            Signal(Direction.WAIT, "চার্ট থেকে পর্যাপ্ত ক্যান্ডেল শনাক্ত হয়নি।")
+                            Signal(Direction.WAIT, "কমপক্ষে ২০টি দৃশ্যমান ক্যান্ডেল শনাক্ত হয়নি; ডেটা যাচাই করুন।")
                         }
                         prefs.edit()
                             .putLong(KEY_CAPTURE_TIME, result.capturedAtMillis)
