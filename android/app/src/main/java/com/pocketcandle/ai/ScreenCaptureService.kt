@@ -32,7 +32,10 @@ class ScreenCaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createChannel()
-        val notification = Notification.Builder(this, CHANNEL_ID).setContentTitle("Pocket Candle AI").setContentText("অনুমোদিত স্ক্রিন পর্যবেক্ষণ চলছে").setSmallIcon(android.R.drawable.ic_menu_view).setOngoing(true).build()
+        val notification = Notification.Builder(this, CHANNEL_ID)
+            .setContentTitle("Pocket Candle AI")
+            .setContentText("অনুমোদিত Pocket Option চার্ট পর্যবেক্ষণ চলছে")
+            .setSmallIcon(R.drawable.pocket_candle_logo).setOngoing(true).build()
         startForeground(NOTIFICATION_ID, notification)
         val code = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
         val data: Intent? = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java) else @Suppress("DEPRECATION") intent?.getParcelableExtra(EXTRA_RESULT_DATA)
@@ -45,7 +48,7 @@ class ScreenCaptureService : Service() {
             val density = resources.displayMetrics.densityDpi
             thread = HandlerThread("CandleScreenFrames").also { it.start() }
             handler = Handler(thread!!.looper)
-            reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+            reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
             reader!!.setOnImageAvailableListener({ source ->
                 val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
                 try {
@@ -53,15 +56,20 @@ class ScreenCaptureService : Service() {
                     CaptureState.running = true
                     CaptureState.lastMessage = "স্ক্রিন সংযুক্ত · ${CaptureState.frames} ফ্রেম"
                     val now = System.currentTimeMillis()
-                    if (CaptureState.analysisEnabled && now - CaptureState.lastAnalysisAt >= 700L) {
+                    if (CaptureState.analysisEnabled && now - CaptureState.lastAnalysisAt >= 350L) {
                         CaptureState.lastAnalysisAt = now
                         val candles = CandleVision.detect(frame)
                         CaptureState.lastCandles = candles
                         CaptureState.detectedCandles = candles.size
                         CaptureState.greenCandles = candles.count { it.direction == "GREEN" }
                         CaptureState.redCandles = candles.count { it.direction == "RED" }
-                        CaptureState.analysisSummary = if (candles.isEmpty()) "ক্যান্ডেল শনাক্ত হয়নি · চার্টের এলাকা যাচাই করো"
-                            else "সম্ভাব্য ক্যান্ডেল: ${candles.size} · সবুজ: ${CaptureState.greenCandles} · লাল: ${CaptureState.redCandles}"
+                        CaptureState.lastCandleUpdateAt = now
+                        CaptureState.consecutiveEmptyFrames = if (candles.isEmpty()) CaptureState.consecutiveEmptyFrames + 1 else 0
+                        CaptureState.analysisSummary = when {
+                            candles.isNotEmpty() -> "এই ফ্রেমে ${candles.size}টি সম্ভাব্য ক্যান্ডেল · সবুজ ${CaptureState.greenCandles} · লাল ${CaptureState.redCandles}"
+                            CaptureState.consecutiveEmptyFrames >= 4 -> "ক্যান্ডেল দেখা যাচ্ছে না · Pocket Option চার্টটি বড় করে/সামনে এনে আবার চেষ্টা করো"
+                            else -> "চার্টের ক্যান্ডেল খোঁজা হচ্ছে…"
+                        }
                     }
                 } finally { frame.close() }
             }, handler)
