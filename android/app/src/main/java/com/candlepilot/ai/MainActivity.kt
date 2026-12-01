@@ -50,6 +50,10 @@ class MainActivity : ComponentActivity() {
             val stats = remember { mutableStateOf(statsStore.today()) }
             val scanStatus = remember { mutableStateOf("WAIT • চার্ট স্ক্যানের অপেক্ষায়") }
             val scanDetail = remember { mutableStateOf("লাইভ সিগন্যাল যাচাই হয়নি") }
+            val timeframe = remember {
+                mutableStateOf(getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+                    .getLong(OverlayService.KEY_TIMEFRAME, OverlayService.DEFAULT_TIMEFRAME))
+            }
             LaunchedEffect(pipMode) {
                 while (pipMode) {
                     val prefs = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
@@ -58,13 +62,18 @@ class MainActivity : ComponentActivity() {
                     val recognized = prefs.getBoolean(OverlayService.KEY_CHART_LIKE, false)
                     val red = prefs.getInt(OverlayService.KEY_RED_COLUMNS, 0)
                     val green = prefs.getInt(OverlayService.KEY_GREEN_COLUMNS, 0)
-                    scanStatus.value = if (fresh && recognized) {
-                        "WAIT • চার্ট দেখা যাচ্ছে"
-                    } else {
-                        "WAIT • চার্ট শনাক্ত হয়নি"
+                    val candleCount = prefs.getInt(OverlayService.KEY_CANDLE_COUNT, 0)
+                    val direction = prefs.getString(OverlayService.KEY_SIGNAL_DIRECTION, "WAIT") ?: "WAIT"
+                    val reason = prefs.getString(OverlayService.KEY_SIGNAL_REASON, "ডেটার অপেক্ষায়") ?: "ডেটার অপেক্ষায়"
+                    scanStatus.value = if (!fresh || !recognized || candleCount < 80) {
+                        "WAIT"
+                    } else when (direction) {
+                        "UP" -> "UP ↑"
+                        "DOWN" -> "DOWN ↓"
+                        else -> "WAIT"
                     }
-                    scanDetail.value = if (fresh && recognized) {
-                        "লাল $red  •  সবুজ $green  |  OHLC যাচাই বাকি"
+                    scanDetail.value = if (fresh) {
+                        "$candleCount candles • লাল $red / সবুজ $green • $reason"
                     } else {
                         "স্ক্রিন ক্যাপচার/চার্ট পরীক্ষা করুন"
                     }
@@ -86,6 +95,25 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(8.dp))
                             Text("Pocket Option-এর ওপর একটি ছোট ভাসমান মিনি-উইন্ডো।")
                             Spacer(Modifier.height(18.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        timeframe.value = 60_000L
+                                        getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE).edit()
+                                            .putLong(OverlayService.KEY_TIMEFRAME, timeframe.value).apply()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(if (timeframe.value == 60_000L) "✓ 1 মিনিট" else "1 মিনিট") }
+                                OutlinedButton(
+                                    onClick = {
+                                        timeframe.value = 120_000L
+                                        getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE).edit()
+                                            .putLong(OverlayService.KEY_TIMEFRAME, timeframe.value).apply()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(if (timeframe.value == 120_000L) "✓ 2 মিনিট" else "2 মিনিট") }
+                            }
+                            Spacer(Modifier.height(10.dp))
                             Button(onClick = { requestCapture() }, modifier = Modifier.fillMaxWidth()) { Text("ভাসমান উইন্ডো চালু করুন") }
                             Spacer(Modifier.height(24.dp))
                             Text("আজকের সিগন্যাল রিপোর্ট", style = MaterialTheme.typography.titleLarge)
