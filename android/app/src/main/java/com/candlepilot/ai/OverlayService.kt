@@ -43,6 +43,12 @@ class OverlayService : Service() {
             setPadding(20, 13, 20, 13)
             background = GradientDrawable().apply { setColor(Color.rgb(20, 35, 52)); cornerRadius = 60f; setStroke(2, Color.rgb(45, 212, 191)) }
             contentDescription = "CandlePilot AI next candle signal"
+            setOnClickListener {
+                val openApp = Intent(this@OverlayService, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+                startActivity(openApp)
+            }
         }
         val p = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
