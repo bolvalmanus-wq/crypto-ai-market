@@ -10,6 +10,8 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
@@ -54,8 +56,12 @@ class OverlayService : Service() {
         val data = intent.getParcelableExtra<Intent>(EXTRA_DATA) ?: return
         val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projection = mgr.getMediaProjection(code, data)
+        projection?.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() { stopSelf() }
+        }, Handler(Looper.getMainLooper()))
         val dm = resources.displayMetrics
         reader = ImageReader.newInstance(dm.widthPixels, dm.heightPixels, PixelFormat.RGBA_8888, 2)
+        reader?.setOnImageAvailableListener({ source -> source.acquireLatestImage()?.close() }, Handler(Looper.getMainLooper()))
         projection?.createVirtualDisplay("CandlePilotScreen", dm.widthPixels, dm.heightPixels, dm.densityDpi,
             android.hardware.display.DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader?.surface, null, null)
         // Capture consent is wired. Chart-to-OHLC recognition is not enabled until validated.
