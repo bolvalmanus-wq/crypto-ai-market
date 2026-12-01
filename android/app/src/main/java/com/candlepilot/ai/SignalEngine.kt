@@ -127,14 +127,22 @@ object SignalEngine {
             Triple(plus, minus, trueRange(a, b))
         }.takeLast(period * 2)
         if (moves.size < period) return Dmi(0.0, 0.0, 0.0)
-        val plusSum = moves.sumOf { it.first }
-        val minusSum = moves.sumOf { it.second }
-        val trSum = moves.sumOf { it.third }
-        if (trSum <= 0.0) return Dmi(0.0, 0.0, 0.0)
-        val plusDi = plusSum / trSum * 100.0
-        val minusDi = minusSum / trSum * 100.0
-        val dx = if (plusDi + minusDi == 0.0) 0.0 else abs(plusDi - minusDi) / (plusDi + minusDi) * 100.0
-        return Dmi(dx, plusDi, minusDi)
+
+        fun diFor(window: List<Triple<Double, Double, Double>>): Pair<Double, Double> {
+            val trSum = window.sumOf { it.third }
+            if (trSum <= 0.0) return 0.0 to 0.0
+            return (window.sumOf { it.first } / trSum * 100.0) to
+                (window.sumOf { it.second } / trSum * 100.0)
+        }
+        val latestWindow = moves.takeLast(period)
+        val (plusDi, minusDi) = diFor(latestWindow)
+        val dxValues = (period - 1 until moves.size).map { end ->
+            val (plus, minus) = diFor(moves.subList(end - period + 1, end + 1))
+            if (plus + minus == 0.0) 0.0 else abs(plus - minus) / (plus + minus) * 100.0
+        }
+        // Short-history ADX estimate: mean of the available rolling DX values.
+        val adx = if (dxValues.isEmpty()) 0.0 else dxValues.average()
+        return Dmi(adx, plusDi, minusDi)
     }
 
     private fun averageTrueRange(candles: List<Candle>, period: Int): Double {
