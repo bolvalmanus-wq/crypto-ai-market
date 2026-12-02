@@ -8,11 +8,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.pockethelper.local.v030"
+        applicationId = "com.pockethelper.local.v040"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.3.0-test"
+        versionCode = 5
+        versionName = "0.4.0-ai"
     }
 
     // Keep Java and Kotlin bytecode targets aligned; Kotlin 2.x validates this.
