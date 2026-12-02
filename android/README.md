@@ -50,3 +50,5 @@ The foreground capture service uses an ongoing notification and is configured to
 - Horizontal sampling uses narrower bins to preserve small gaps between adjacent same-colour candles; the right-most forming candle is still excluded.
 - A manual SCAN now re-evaluates the current captured frame even if that candle bucket was already analyzed. Manual rescans do not create duplicate journal records.
 - These are parser robustness improvements, not a trusted OHLC feed. Pocket Option theme/zoom/layout calibration and physical HONOR Android 15 validation are still required.
+
+- If the first captured frame is blank or not yet recognized as a chart, automatic analysis retries on subsequent frames instead of locking the whole candle minute in LOW DATA. The bucket locks only after a valid directional result; manual SCAN can still re-run it.
