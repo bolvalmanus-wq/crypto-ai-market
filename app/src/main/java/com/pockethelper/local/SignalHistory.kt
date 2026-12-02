@@ -29,17 +29,19 @@ object SignalHistory {
     }
 
     @Synchronized
-    fun settleLatest(prefs: SharedPreferences, win: Boolean, timestamp: Long): Boolean {
+    fun settleMatured(prefs: SharedPreferences, win: Boolean, now: Long): Long? {
         val rows = read(prefs)
+        val cutoff = now - 60_000L
         for (i in rows.length() - 1 downTo 0) {
             val row = rows.optJSONObject(i) ?: continue
-            if (row.optLong("timestamp") == timestamp && row.optString("outcome") == "PENDING") {
+            val stamp = row.optLong("timestamp")
+            if (stamp <= cutoff && row.optString("outcome") == "PENDING") {
                 row.put("outcome", if (win) "CORRECT" else "WRONG")
                 prefs.edit().putString(KEY, rows.toString()).apply()
-                return true
+                return stamp
             }
         }
-        return false
+        return null
     }
 
     fun summary(prefs: SharedPreferences): String {
