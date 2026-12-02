@@ -43,3 +43,10 @@ Open the android directory in Android Studio with JDK 17 and Android SDK 35. Git
 
 
 The foreground capture service uses an ongoing notification and is configured to remain active when the launcher task is dismissed. Android/OEM battery policies and MediaProjection session revocation can still stop capture; restart requires fresh user consent.
+
+
+### Parser reliability work (2026-12-02)
+- Candle color classification now uses hue/saturation rather than fixed RGB brightness cutoffs, so common red/green palettes with different brightness are handled more consistently.
+- Horizontal sampling uses narrower bins to preserve small gaps between adjacent same-colour candles; the right-most forming candle is still excluded.
+- A manual SCAN now re-evaluates the current captured frame even if that candle bucket was already analyzed. Manual rescans do not create duplicate journal records.
+- These are parser robustness improvements, not a trusted OHLC feed. Pocket Option theme/zoom/layout calibration and physical HONOR Android 15 validation are still required.
