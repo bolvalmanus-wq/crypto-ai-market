@@ -20,7 +20,7 @@ object ChartPixelAnalyzer {
   val groups=ArrayList<MutableList<Triple<Int,Pair<Int,Int>,Boolean>>>()
   for(p in active){val last=groups.lastOrNull();if(last==null||p.first-last.last().first>10)groups.add(mutableListOf(p))else last.add(p)}
   return groups.mapNotNull{g->
-   val isGreen=g.count{it.third}>=g.size/2
+   val isGreen=g.count{it.third}*2>=g.size
    val yTop=g.map{it.second.first}.minOrNull()?:return@mapNotNull null
    val yBottom=g.map{it.second.second}.maxOrNull()?:return@mapNotNull null
    val mid=(yTop+yBottom)/2f
