@@ -12,13 +12,20 @@ class SignalEngineTest {
         }
 
     @Test
-    fun insufficientHistoryAlwaysWaits() {
-        assertEquals(Direction.WAIT, SignalEngine.evaluate(risingCandles(29)).direction)
+    fun fewerThanThreeVisibleCandlesWait() {
+        assertEquals(Direction.WAIT, SignalEngine.evaluate(risingCandles(2)).direction)
     }
 
     @Test
-    fun visibleThirtyCandleHistoryCanBeEvaluated() {
-        assertNotEquals(Direction.WAIT, SignalEngine.evaluate(risingCandles(30)).direction)
+    fun threeVisibleCandlesCanBeEvaluatedWithLowConfidence() {
+        val signal = SignalEngine.evaluate(risingCandles(3))
+        assertNotEquals(Direction.WAIT, signal.direction)
+        org.junit.Assert.assertTrue(signal.reason.contains("LOW CONFIDENCE"))
+    }
+
+    @Test
+    fun zoomedSmallVisibleWindowDoesNotRequireThirtyCandles() {
+        assertNotEquals(Direction.WAIT, SignalEngine.evaluate(risingCandles(8)).direction)
     }
 
     @Test
