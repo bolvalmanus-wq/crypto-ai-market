@@ -2,9 +2,9 @@ name: CandlePilot Floating AI
 on:
   push:
     branches: [feature/candlepilot-clean-room]
-    paths: ['candlepilot-floating-ai/**']
+    paths: ['candlepilot-floating-ai/**', '.github/workflows/candlepilot-floating-ai.yml']
   pull_request:
-    paths: ['candlepilot-floating-ai/**']
+    paths: ['candlepilot-floating-ai/**', '.github/workflows/candlepilot-floating-ai.yml']
   workflow_dispatch:
 jobs:
   build:
@@ -15,12 +15,19 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
       - name: Build standalone app
         working-directory: candlepilot-floating-ai
-        run: gradle :app:assembleDebug
+        run: gradle :app:assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: candlepilot-floating-ai-debug
           path: candlepilot-floating-ai/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
