@@ -54,7 +54,7 @@ object AiChartAnalyzer {
                 add("AI-এর কারণ: $rationale")
                 if (evidence.isNotBlank()) add("স্ক্রিনে দেখা প্রমাণ: $evidence")
                 if (invalidation.isNotBlank()) add("যে অবস্থায় সিগন্যাল বাতিল: $invalidation")
-            }.joinToString("\\n")
+            }.joinToString("\n")
             return ChartResult(signal, confidence,
                 0, 0.0, 0.0, 0.0, result.optString("trend", "অজানা"), note)
         } finally {
