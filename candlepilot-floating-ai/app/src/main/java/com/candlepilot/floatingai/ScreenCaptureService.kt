@@ -21,7 +21,7 @@ class ScreenCaptureService:Service(){
  override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
   createNotification()
   val code=intent?.getIntExtra("resultCode",0)?:0
-  val data:Intent?=if(Build.VERSION.SDK_INT>=33) intent?.getParcelableExtra("data",Intent::class.java) else @Suppress("DEPRECATION") (intent?.getParcelableExtra("data") as? Intent)
+  @Suppress("DEPRECATION")\n  val data:Intent?=intent?.getParcelableExtra("data")
   if(code==0||data==null){stopSelf();return START_NOT_STICKY}
   try{val mgr=getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager;projection=mgr.getMediaProjection(code,data);startCapture()}catch(e:Exception){prefs.edit().putString("result","CAPTURE ERROR").apply();stopSelf()}
   return START_NOT_STICKY
