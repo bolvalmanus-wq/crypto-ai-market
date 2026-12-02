@@ -28,14 +28,16 @@ data class Signal(
  * It only evaluates complete, validated OHLC candles; it does not fetch market data.
  */
 object SignalEngine {
-    private const val REQUIRED_CANDLES = 20
+    // EMA50 needs at least one full period of input. This is not a fully warmed-up EMA.
+    private const val REQUIRED_CANDLES = 50
     private const val DEFAULT_TIMEFRAME_MS = 60_000L
 
     fun evaluate(candles: List<Candle>, timeframeMillis: Long = DEFAULT_TIMEFRAME_MS): Signal {
         if (timeframeMillis <= 0L) return wait("টাইমফ্রেম সঠিক নয়।")
-        if (candles.size < REQUIRED_CANDLES) return wait("কমপক্ষে ২০টি ধারাবাহিক ক্যান্ডেল দরকার।")
+        if (candles.size < REQUIRED_CANDLES) return wait("EMA50 যাচাইয়ের জন্য কমপক্ষে ৫০টি ধারাবাহিক ক্যান্ডেল দরকার।")
 
-        val sample = candles.takeLast(REQUIRED_CANDLES)
+        // Validate the full supplied sequence; don't hide gaps by truncating the input.
+        val sample = candles
         if (sample.any { c ->
                 !c.open.isFinite() || !c.high.isFinite() || !c.low.isFinite() || !c.close.isFinite() ||
                     c.open <= 0.0 || c.high <= 0.0 || c.low <= 0.0 || c.close <= 0.0 ||
@@ -81,21 +83,17 @@ object SignalEngine {
         val buyerPressure = sample.filter { it.close > it.open }.sumOf { abs(it.close - it.open) } / bodyTotal * 100.0
         val sellerPressure = 100.0 - buyerPressure
 
-        // Avoid dead markets and abnormal spikes; thresholds are heuristic, not universal.
-        // Keep a directional bias available in quiet/high-volatility conditions.
-        // Weak or noisy setups are labelled LOW CONFIDENCE in the floating UI.
-
         val upChecks = listOf(
-            ema9 > ema21 && ema21 > ema50,                         // trend alignment
-            rsi14 in 52.0..70.0,                                   // momentum
-            macdHistogram > 0.0 && macdLine > 0.0,                 // MACD confirmation
-            last.close > middle && last.close < upperBand,         // Bollinger position
-            trend.adx >= 18.0 && trend.plusDi > trend.minusDi,     // trend strength/direction
-            stochastic in 50.0..85.0,                              // stochastic momentum
-            last.close > previous.high,                            // candle breakout
-            pattern == Direction.UP,                               // price action
-            !nearResistance,                                      // room to resistance
-            buyerPressure >= 55.0                                 // candle-body buyer pressure proxy
+            ema9 > ema21 && ema21 > ema50,
+            rsi14 in 52.0..70.0,
+            macdHistogram > 0.0 && macdLine > 0.0,
+            last.close > middle && last.close < upperBand,
+            trend.adx >= 18.0 && trend.plusDi > trend.minusDi,
+            stochastic in 50.0..85.0,
+            last.close > previous.high,
+            pattern == Direction.UP,
+            !nearResistance,
+            buyerPressure >= 55.0
         ).count { it }
 
         val downChecks = listOf(
@@ -108,7 +106,7 @@ object SignalEngine {
             last.close < previous.low,
             pattern == Direction.DOWN,
             !nearSupport,
-            sellerPressure >= 55.0                                // candle-body seller pressure proxy
+            sellerPressure >= 55.0
         ).count { it }
 
         val trendStrong = trend.adx >= 18.0
@@ -153,15 +151,12 @@ object SignalEngine {
             return (window.sumOf { it.first } / trSum * 100.0) to
                 (window.sumOf { it.second } / trSum * 100.0)
         }
-        val latestWindow = moves.takeLast(period)
-        val (plusDi, minusDi) = diFor(latestWindow)
+        val (plusDi, minusDi) = diFor(moves.takeLast(period))
         val dxValues = (period - 1 until moves.size).map { end ->
             val (plus, minus) = diFor(moves.subList(end - period + 1, end + 1))
             if (plus + minus == 0.0) 0.0 else abs(plus - minus) / (plus + minus) * 100.0
         }
-        // Short-history ADX estimate: mean of the available rolling DX values.
-        val adx = if (dxValues.isEmpty()) 0.0 else dxValues.average()
-        return Dmi(adx, plusDi, minusDi)
+        return Dmi(if (dxValues.isEmpty()) 0.0 else dxValues.average(), plusDi, minusDi)
     }
 
     private fun averageTrueRange(candles: List<Candle>, period: Int): Double {
@@ -219,8 +214,7 @@ object SignalEngine {
         val averageGain = changes.filter { it > 0.0 }.sum() / period
         val averageLoss = -changes.filter { it < 0.0 }.sum() / period
         if (averageLoss == 0.0) return if (averageGain == 0.0) 50.0 else 100.0
-        val relativeStrength = averageGain / averageLoss
-        return 100.0 - (100.0 / (1.0 + relativeStrength))
+        return 100.0 - (100.0 / (1.0 + averageGain / averageLoss))
     }
 
     private fun wait(reason: String) = Signal(Direction.WAIT, reason)
