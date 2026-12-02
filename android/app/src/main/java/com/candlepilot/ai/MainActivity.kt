@@ -48,6 +48,10 @@ class MainActivity : ComponentActivity() {
         statsStore = SignalStatsStore(this)
         setContent {
             val stats = remember { mutableStateOf(statsStore.today()) }
+            val history = remember { mutableStateOf(statsStore.history()) }
+            val prefs = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE)
+            val instrument = remember { mutableStateOf(prefs.getString(OverlayService.KEY_INSTRUMENT, "Unknown") ?: "Unknown") }
+            val stakeUsd = remember { mutableStateOf(prefs.getString(OverlayService.KEY_STAKE_USD, "0") ?: "0") }
             val scanStatus = remember { mutableStateOf("LOW DATA") }
             val scanDetail = remember { mutableStateOf("লাইভ সিগন্যাল যাচাই হয়নি") }
             val timeframe = remember {
@@ -137,16 +141,48 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(10.dp))
                             Button(onClick = { requestCapture() }, modifier = Modifier.fillMaxWidth()) { Text("ভাসমান উইন্ডো চালু করুন") }
                             Spacer(Modifier.height(24.dp))
-                            Text("আজকের সিগন্যাল রিপোর্ট", style = MaterialTheme.typography.titleLarge)
+                            Text("বিশ্লেষণ ও ট্রেড রেকর্ড", style = MaterialTheme.typography.titleLarge)
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = instrument.value,
+                                onValueChange = { instrument.value = it; prefs.edit().putString(OverlayService.KEY_INSTRUMENT, it).apply() },
+                                label = { Text("অ্যাসেট / পেয়ার (যেমন EUR/USD OTC)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = stakeUsd.value,
+                                onValueChange = { value -> if (value.isEmpty() || value.matches(Regex("^\\\\d{0,7}(\\\\.\\\\d{0,2})?$"))) { stakeUsd.value = value; prefs.edit().putString(OverlayService.KEY_STAKE_USD, value).apply() } },
+                                label = { Text("প্রতি ট্রেডের পরিমাণ (USD)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                             Spacer(Modifier.height(12.dp))
-                            StatLine("মোট সিদ্ধান্ত (UP/DOWN)", stats.value.decisions)
+                            Text("আজকের পারফরম্যান্স", style = MaterialTheme.typography.titleMedium)
+                            StatLine("মোট সিদ্ধান্ত", stats.value.decisions)
                             StatLine("সঠিক", stats.value.correct)
                             StatLine("ভুল", stats.value.wrong)
+                            StatLine("ড্র", stats.value.draw)
                             StatLine("ফলাফল অপেক্ষমাণ", stats.value.pending)
+                            StatLine("সঠিকতার হার", "${stats.value.accuracy}%")
                             Spacer(Modifier.height(8.dp))
-                            OutlinedButton(onClick = { if (statsStore.markLatestPending(true)) stats.value = statsStore.today() }, enabled = stats.value.pending > 0, modifier = Modifier.fillMaxWidth()) { Text("সর্বশেষ সিদ্ধান্ত সঠিক হিসেবে চিহ্নিত করুন") }
-                            OutlinedButton(onClick = { if (statsStore.markLatestPending(false)) stats.value = statsStore.today() }, enabled = stats.value.pending > 0, modifier = Modifier.fillMaxWidth()) { Text("সর্বশেষ সিদ্ধান্ত ভুল হিসেবে চিহ্নিত করুন") }
-                            TextButton(onClick = { stats.value = statsStore.today() }) { Text("হিসাব রিফ্রেশ করুন") }
+                            Text("সর্বশেষ অপেক্ষমাণ সিগন্যালের ফলাফল নিশ্চিত করুন:", style = MaterialTheme.typography.bodySmall)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(onClick = { if (statsStore.markLatestPending("CORRECT")) { stats.value = statsStore.today(); history.value = statsStore.history() } }, enabled = stats.value.pending > 0, modifier = Modifier.weight(1f)) { Text("সঠিক") }
+                                OutlinedButton(onClick = { if (statsStore.markLatestPending("WRONG")) { stats.value = statsStore.today(); history.value = statsStore.history() } }, enabled = stats.value.pending > 0, modifier = Modifier.weight(1f)) { Text("ভুল") }
+                                OutlinedButton(onClick = { if (statsStore.markLatestPending("DRAW")) { stats.value = statsStore.today(); history.value = statsStore.history() } }, enabled = stats.value.pending > 0, modifier = Modifier.weight(1f)) { Text("ড্র") }
+                            }
+                            TextButton(onClick = { stats.value = statsStore.today(); history.value = statsStore.history() }) { Text("রেকর্ড রিফ্রেশ করুন") }
+                            Spacer(Modifier.height(12.dp))
+                            Text("সাম্প্রতিক সিদ্ধান্ত", style = MaterialTheme.typography.titleMedium)
+                            history.value.take(20).forEach { row ->
+                                HorizontalDivider()
+                                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                    Text("${row.date} ${row.time}  •  ${row.instrument}  •  ${row.timeframe}", style = MaterialTheme.typography.labelSmall)
+                                    Text("${row.direction}  •  checks ${row.confidenceChecks}/10  •  stake $ ${row.stakeUsd}  •  ${row.outcome}", style = MaterialTheme.typography.bodySmall)
+                                    if (row.estimatedPrice > 0.0) Text("স্ক্রিন-পিক্সেল আনুমানিক মূল্য: ${row.estimatedPrice}", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
                             Spacer(Modifier.height(18.dp))
                             Text("চার্টের দৃশ্যমান পিক্সেল থেকে আনুমানিক ক্যান্ডেল তৈরি করে EMA, RSI, MACD, Bollinger Bands, ADX/DMI, ATR, Stochastic ও ক্যান্ডেল প্যাটার্ন বিশ্লেষণ করা হয়। ২০টির কম ক্যান্ডেল বা স্ক্যান ব্যর্থ হলে LOW DATA দেখাবে। সিগন্যাল পরীক্ষামূলক; এটি আসল OHLC/OTC ডেটা নয় এবং নির্ভুলতার নিশ্চয়তা দেয় না।", style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.height(14.dp))
@@ -164,7 +200,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun StatLine(label: String, value: Int) {
+    private fun StatLine(label: String, value: Any) {
         Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label)
             Text(value.toString(), style = MaterialTheme.typography.titleMedium)
