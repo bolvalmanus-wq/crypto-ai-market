@@ -14,7 +14,7 @@ Native Kotlin Android companion app. The floating mini-window uses Android Pictu
 - One-tap SCAN request from the PiP window; automatic periodic screen sampling continues while capture is active.
 - Screen pixel parser that estimates candle-like OHLC geometry from red/green candle columns, omitting the right-most (forming) column.
 - Conservative indicator engine: EMA 9/21/50, RSI 14, MACD, Bollinger Bands, ADX/DMI, Stochastic %K, support/resistance, engulfing/hammer/shooting-star patterns and breakout confirmation.
-- Requires at least 30 sequential estimated visible candles before evaluating a signal. EMA50 remains provisional when fewer than 50 samples are visible; this does not equal a fully warmed-up EMA. Strong multi-factor confluence is distinguished from a weak directional bias, which is labelled LOW CONFIDENCE.
+- Accepts as few as 3 sequential visible estimated candles for a LOW CONFIDENCE price-action bias, so chart zoom does not force a 30-candle wait. Full EMA/RSI/MACD/ADX and multi-factor analysis is enabled only with at least 30 sequential samples; EMA50 remains provisional before 50 samples. The small-window mode does not invent unavailable indicator values.
 - Rejects malformed prices, non-positive values, duplicate timestamps and timestamp gaps.
 - No automatic trade execution or credential collection.
 
@@ -25,7 +25,7 @@ Native Kotlin Android companion app. The floating mini-window uses Android Pictu
 - The screen parser estimates relative candle prices from pixel positions. It does NOT read the Pocket Option instrument, exact price scale, chart timeframe label, or platform OHLC feed. UI overlays, chart themes, zoom, candle spacing, colors, indicators and device layout can cause incorrect candle extraction.
 - The parser assumes the selected 1m/2m timeframe matches the chart currently shown. The user must select the same timeframe in CandlePilot and Pocket Option.
 - This is not a trusted exchange-price feed. It is not suitable for real-money trading. A direction displayed by the experimental pixel parser is not a verified forecast; no 70–80% accuracy is claimed.
-- The visible chart usually contains fewer candles than a long historical feed. The engine currently evaluates the most recent 30 sequential estimated candles; this short lookback is not equivalent to a fully warmed-up long-period indicator history or verified historical data.
+- The visible chart may contain only a few candles when zoomed in. The parser now accepts 3+ detected candles and uses a clearly labelled LOW CONFIDENCE price-action mode below 30 samples. This is not equivalent to a fully warmed-up long-period indicator history or verified historical data.
 - Pocket Option OTC prices are platform-specific. Public-market feeds must not be substituted for OTC candles. No official Pocket Option OHLC integration is included.
 - Before any use beyond experimentation, test with a demo account and record at least 100 paper signals for each instrument/timeframe; compare each signal against the next completed candle and calculate accuracy, false-signal rate and coverage. The app does not perform model training: the adaptive review only summarizes confirmed historical outcomes, and needs at least 30 resolved non-draw results per instrument/timeframe/direction before displaying a mature sample. Stop if extraction is unstable.
 - Android MediaProjection consent is required each capture session. Android controls PiP behavior. Screen capture may be blocked by protected app content or system policy.
