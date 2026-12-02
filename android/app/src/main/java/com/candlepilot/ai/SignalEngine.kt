@@ -68,8 +68,6 @@ object SignalEngine {
         val lowerBand = middle - 2.0 * deviation
 
         val trend = directionalMovement(sample, 14)
-        val atr = averageTrueRange(sample, 14)
-        val atrPercent = if (last.close > 0.0) atr / last.close * 100.0 else 0.0
         val stochastic = stochasticK(sample, 14)
         val support = sample.takeLast(30).minOf { it.low }
         val resistance = sample.takeLast(30).maxOf { it.high }
@@ -157,11 +155,6 @@ object SignalEngine {
             if (plus + minus == 0.0) 0.0 else abs(plus - minus) / (plus + minus) * 100.0
         }
         return Dmi(if (dxValues.isEmpty()) 0.0 else dxValues.average(), plusDi, minusDi)
-    }
-
-    private fun averageTrueRange(candles: List<Candle>, period: Int): Double {
-        val values = candles.zipWithNext().map { (a, b) -> trueRange(a, b) }.takeLast(period)
-        return if (values.isEmpty()) 0.0 else values.average()
     }
 
     private fun trueRange(previous: Candle, current: Candle): Double =
