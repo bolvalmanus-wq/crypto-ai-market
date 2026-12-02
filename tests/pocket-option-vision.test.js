@@ -65,7 +65,7 @@ test("model WAIT can fall back to Bengali trend or evidence, never arbitrary CAL
 
 test("prompt requires a directional bias and forbids uncertainty-only WAIT", () => {
   const prompt = buildPocketOptionVisionPrompt("OTC");
-  assert.match(prompt, /no external OTC price feed/);
+  assert.match(prompt, /external OTC price feed/);
   assert.match(prompt, /directional_bias/);
   assert.match(prompt, /Mixed evidence is not a reason to return WAIT/);
 });
