@@ -102,6 +102,12 @@ class SignalStatsStore(context: Context) {
     @Synchronized fun today(): DailyStats = statsSince(startOfDay())
     @Synchronized fun thisWeek(): DailyStats = statsSince(startOfWeek())
     @Synchronized fun thisMonth(): DailyStats = statsSince(startOfMonth())
+    @Synchronized fun pendingCount(): Int {
+        val rows = readRows()
+        var count = 0
+        for (i in 0 until rows.length()) if (rows.optJSONObject(i)?.optString("outcome") == "PENDING") count++
+        return count
+    }
 
     @Synchronized
     fun adaptivePerformance(): List<AdaptivePerformance> {
