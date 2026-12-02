@@ -147,7 +147,7 @@ class MainActivity : Activity() {
                 signal.text = p[0]
                 signal.setTextColor(when (p[0]) { "CALL" -> Color.GREEN; "PUT" -> Color.RED; else -> Color.YELLOW })
                 val mode = if (prefs.getInt("market_mode", 0) == 1) "OTC" else "Normal"
-                details.text = "মার্কেট: $mode\nশনাক্ত ক্যান্ডেল: ${p[2]}\nআনুমানিক confidence: ${p[1]}%\nRSI(14): ${p[3]}\nEMA(5): ${p[4]}  •  EMA(12): ${p[5]}\nট্রেন্ড: ${p[6]}\n${p[7]}\nসর্বশেষ ফ্রেম: ${prefs.getLong("last_capture_ms", 0L)}"
+                details.text = "মার্কেট: $mode\nশনাক্ত ক্যান্ডেল: ${p[2]}\nআনুমানিক confidence: ${p[1]}%\nRSI(14): ${p[3]}\nEMA(5): ${p[4]}  •  EMA(12): ${p[5]}\nট্রেন্ড: ${p[6]}\n${p[7]}\nসর্বশেষ ফ্রেম: ${prefs.getLong("last_frame_ms", 0L)}"
             }
         }
         val error = prefs.getString("last_error", "") ?: ""
@@ -164,9 +164,9 @@ class MainActivity : Activity() {
             status.text = "WAIT সিগন্যালের জন্য জয়/হার রেকর্ড করা যাবে না।"
             return
         }
-        val stamp = prefs.getLong("last_capture_ms", 0L)
+        val stamp = prefs.getLong("signal_since_ms", 0L)
         if (System.currentTimeMillis() - stamp < 60_000L) {
-            status.text = "সিগন্যালের ১ মিনিট পূর্ণ হওয়ার পর ফলাফল নথিভুক্ত করুন।"
+            status.text = "CALL/PUT সিগন্যাল অন্তত ১ মিনিট স্থির থাকার পর ফলাফল নথিভুক্ত করুন।"
             return
         }
         if (prefs.getLong("recorded_stamp", 0L) == stamp) {
