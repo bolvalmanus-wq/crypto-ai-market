@@ -1,70 +1,93 @@
 const VALID_DECISIONS = new Set(["CALL", "PUT", "WAIT"]);
 const VALID_CONFIDENCE = new Set(["LOW", "MEDIUM", "HIGH"]);
 
+function normalizedText(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function directionalCue(value) {
+  const text = normalizedText(value);
+  const up = /bull|uptrend|upward|higher high|higher low|breakout up|বুলিশ|ঊর্ধ্ব|উর্ধ্ব|উপরে|উঠতি|বাড়তি|বৃদ্ধি|ঊর্ধ্বমুখী|উর্ধ্বগামী|call/.test(text);
+  const down = /bear|downtrend|downward|lower high|lower low|breakdown|বেয়ারিশ|বিয়ারিশ|নিম্ন|নিচে|পতন|কমতি|নিম্নমুখী|put/.test(text);
+  if (up && !down) return "CALL";
+  if (down && !up) return "PUT";
+  return null;
+}
+
 export function buildPocketOptionVisionPrompt(marketMode) {
   const market = marketMode === "OTC" ? "OTC" : "NORMAL";
   return [
-    "You are a conservative visual chart-reading system for Pocket Option. Analyze ONLY the supplied screenshot; you have no broker API, no hidden OHLC feed, no live quote feed, and no external OTC price feed.",
-    "Selected market mode: " + market + ". The user's selection is not proof of what is on screen. Read the instrument label from the screenshot itself.",
-    "First check only whether the screenshot itself is technically usable: the chart must be visible, reasonably sharp, unobstructed, and contain at least 8 distinguishable candles. If not, choose WAIT and explain the technical problem.",
-    "The selected market mode (OTC or NORMAL) is supplied by the app. Analyze the chart shown in the screenshot as-is. Read instrument/timeframe/expiry labels if visible, but missing or unreadable labels are NOT by themselves a reason to choose WAIT. Never invent labels or values.",
-    "Your task is to predict the DIRECTION of the NEXT one-minute candle that begins immediately after the currently forming one-minute candle closes. Do not describe the current candle as the target. Use the visible candle sequence, body/wick structure, momentum, swing structure and nearby support/resistance.",
-    "When the chart/setup is technically readable and validated, you MUST choose CALL or PUT even if the evidence is mixed or confidence is LOW. Do NOT choose WAIT merely because the market is uncertain, factors conflict, or confidence is low. Choose WAIT ONLY for a technical blocker: unreadable/obstructed chart, or too little visible chart data. For a directional decision with mixed evidence, choose the stronger of UP or DOWN and explicitly state low confidence and the conflicting evidence.",
-    "Then assess candle bodies/wicks and sequence, swing highs/lows, trend, momentum, nearby support/resistance, and visible indicators. Describe only what can genuinely be seen. Never invent exact OHLC values or RSI/EMA numbers from pixels. Do not substitute exchange prices for broker OTC prices.",
-    "For OTC, analyze the broker-rendered screenshot as its own price series. Do not claim that public exchange data validates OTC. For NORMAL, analyze the visible broker chart. In either mode, do not require market/timeframe/expiry labels to be visible before choosing a direction.",
-    "For every technically usable screenshot with at least 8 distinguishable candles, return CALL or PUT. Select the stronger direction even when evidence conflicts; use LOW confidence and explain uncertainty rather than WAIT. WAIT is allowed only when the screenshot/chart is technically unusable or fewer than 8 candles can be read. Confidence is not a probability or guaranteed win rate.",
-    "Return ONLY one valid JSON object with exactly these keys: decision (CALL|PUT|WAIT), confidence (LOW|MEDIUM|HIGH), trend (short Bengali), rationale (short Bengali), invalidation (short Bengali), visible_evidence (short Bengali), chart_quality (CLEAR|UNCLEAR), instrument_label (exact visible text or UNKNOWN), market_label_confirmed (boolean), timeframe_confirmed (boolean), chart_timeframe (exact visible value or UNKNOWN), expiry_confirmed (boolean), trade_expiry (exact visible value or UNKNOWN), visible_candle_count (integer)."
+    "You are a careful visual chart analyst for Pocket Option. Analyze ONLY the supplied screenshot; you have no broker API, hidden OHLC feed, live quote feed, or external OTC price feed.",
+    "Selected market mode: " + market + ". The app selection identifies the user's chosen mode; do not infer hidden market data.",
+    "Determine whether the actual price chart is visible, sharp enough to distinguish recent candle bodies/wicks, and not substantially obstructed. Do not reject a chart merely because instrument, timeframe, expiry, or OTC labels are missing, cropped, or hard to read.",
+    "Predict the direction of the NEXT one-minute candle that begins immediately after the currently forming one-minute candle closes. The screenshot may show the current candle still forming; do not mistake it for the target candle.",
+    "Read the most recent visible candles first. Assess body size and color sequence, upper/lower wicks, consecutive closes, swing highs/lows, momentum acceleration or fading, rejection at visible support/resistance, breakout/retest behavior, and any clearly visible indicators. Give recent price action more weight than distant candles.",
+    "Choose CALL for the stronger upward case or PUT for the stronger downward case whenever the chart is technically readable. Mixed evidence is not a reason to return WAIT: choose the side with the better evidence, mark confidence LOW, and state the conflicting evidence. Do not force HIGH confidence.",
+    "Return WAIT only if the chart itself is technically unreadable/obstructed or there are fewer than 5 distinguishable candles. If the exact candle count is uncertain but recent candle structure is clearly visible, do not use WAIT; set visible_candle_count to your best conservative integer estimate.",
+    "Do not invent OHLC, RSI, EMA, volume, exact prices, or indicator values. If an indicator is not clearly visible, say so. Treat OTC as the broker-rendered price series in this screenshot; public exchange prices cannot validate OTC.",
+    "Output valid JSON only, with keys: decision (CALL|PUT|WAIT), directional_bias (UP|DOWN|UNCLEAR), confidence (LOW|MEDIUM|HIGH), trend (short Bengali), rationale (short Bengali with the main evidence and counter-evidence), invalidation (short Bengali), visible_evidence (short Bengali), chart_quality (CLEAR|UNCLEAR), visible_candle_count (integer), instrument_label (visible text or UNKNOWN), chart_timeframe (visible value or UNKNOWN), trade_expiry (visible value or UNKNOWN).",
+    "The directional_bias must be UP or DOWN whenever you choose CALL or PUT. For a readable chart with mixed/weak evidence, still choose the stronger side and set confidence LOW. No guaranteed win rate or certainty claims."
   ].join(" ");
 }
 
 export function normalizePocketOptionVisionResult(input, marketMode) {
   const result = input && typeof input === "object" && !Array.isArray(input) ? { ...input } : {};
-  const market = marketMode === "OTC" ? "OTC" : "NORMAL";
-  const label = String(result.instrument_label || "UNKNOWN").trim();
+  const rawQuality = String(result.chart_quality || "").trim().toUpperCase();
+  const rawCount = Number(result.visible_candle_count);
+  const hasCount = Number.isInteger(rawCount) && rawCount >= 0;
+  const evidenceText = [result.trend, result.rationale, result.visible_evidence].filter(Boolean).join(" ");
+  const hasVisualEvidence = String(result.visible_evidence || result.rationale || "").trim().length > 8;
+  const chartClear = ["CLEAR", "USABLE", "GOOD", "READABLE"].includes(rawQuality)
+    || (!rawQuality && hasCount && rawCount >= 5 && hasVisualEvidence);
   const reasons = [];
-  if (result.chart_quality !== "CLEAR") reasons.push("চার্ট পরিষ্কার বা পর্যাপ্ত বড় নয়");
-  // Market/timeframe/expiry labels can be absent or rendered differently in screenshots.
-  // They are informational only; do not block a directional signal on label OCR.
-  const candleCount = Number(result.visible_candle_count);
-  if (!Number.isInteger(candleCount) || candleCount < 8) reasons.push("কমপক্ষে ৮টি স্পষ্ট ক্যান্ডেল দেখা যায়নি");
-  let decision = VALID_DECISIONS.has(result.decision) ? result.decision : "WAIT";
+  if (rawQuality === "UNCLEAR" || rawQuality === "UNREADABLE" || rawQuality === "OBSTRUCTED") {
+    reasons.push("স্ক্রিনশটে চার্ট স্পষ্টভাবে পড়া যাচ্ছে না");
+  } else if (!chartClear && !rawQuality) {
+    reasons.push("চার্টের দৃশ্যমানতা যাচাই করা যায়নি");
+  }
+  if (hasCount && rawCount < 5) reasons.push("কমপক্ষে ৫টি ক্যান্ডেলও স্পষ্টভাবে দেখা যাচ্ছে না");
+
+  let decision = VALID_DECISIONS.has(String(result.decision || "").toUpperCase())
+    ? String(result.decision).toUpperCase() : "WAIT";
   if (reasons.length) {
     decision = "WAIT";
   } else if (decision === "WAIT") {
-    // The model may still emit WAIT for uncertainty. Use its own visual trend/evidence
-    // to select a direction; reserve WAIT for screenshot/data-quality blockers only.
-    const trend = String(result.trend || "").toLowerCase();
-    const trendUp = /bull|uptrend|upward|বুলিশ|ঊর্ধ্ব|উর্ধ্ব|উপরে|উঠতি|বাড়তি|বৃদ্ধি|call/.test(trend);
-    const trendDown = /bear|downtrend|downward|বেয়ারিশ|বিয়ারিশ|নিম্ন|নিচে|পতন|কমতি|put/.test(trend);
-    const cues = [result.visible_evidence, result.rationale, result.invalidation]
-      .filter(Boolean).join(" ").toLowerCase();
-    const up = /bull|uptrend|upward|বুলিশ|ঊর্ধ্ব|উর্ধ্ব|উপরে|উঠতি|বাড়তি|বৃদ্ধি|call/.test(cues);
-    const down = /bear|downtrend|downward|বেয়ারিশ|বিয়ারিশ|নিম্ন|নিচে|পতন|কমতি|put/.test(cues);
-    decision = trendUp && !trendDown ? "CALL" : trendDown && !trendUp ? "PUT"
-      : up && !down ? "CALL" : down && !up ? "PUT" : "CALL";
+    const bias = String(result.directional_bias || "").toUpperCase();
+    const trendDirection = directionalCue(result.trend);
+    const evidenceDirection = directionalCue([result.visible_evidence, result.rationale].filter(Boolean).join(" "));
+    if (bias === "UP") decision = "CALL";
+    else if (bias === "DOWN") decision = "PUT";
+    else if (trendDirection) decision = trendDirection;
+    else if (evidenceDirection) decision = evidenceDirection;
+    else reasons.push("AI চার্ট পড়লেও নির্ভরযোগ্য দিকনির্দেশ ফেরত দেয়নি");
   }
-  const confidence = VALID_CONFIDENCE.has(result.confidence) ? result.confidence : "LOW";
-  const originalRationale = String(result.rationale || "দৃশ্যমান তথ্য যথেষ্ট নয়।");
+
+  const confidence = VALID_CONFIDENCE.has(String(result.confidence || "").toUpperCase())
+    ? String(result.confidence).toUpperCase() : "LOW";
+  const originalRationale = String(result.rationale || "দৃশ্যমান প্রমাণের বর্ণনা পাওয়া যায়নি।");
+  const finalRationale = reasons.length
+    ? reasons.join("। ") + "। " + originalRationale
+    : result.decision === "WAIT"
+      ? "অনিশ্চিত প্রমাণের মধ্যে দুর্বল দিকটি বেছে নেওয়া হয়েছে; ঝুঁকি বেশি। " + originalRationale
+      : originalRationale;
+
   return {
     ...result,
     decision,
-    confidence: decision === "WAIT" && reasons.length ? "LOW" : confidence,
+    directional_bias: decision === "CALL" ? "UP" : decision === "PUT" ? "DOWN" : "UNCLEAR",
+    confidence: decision === "WAIT" ? "LOW" : confidence,
     trend: String(result.trend || "অজানা"),
-    rationale: reasons.length
-      ? reasons.join("। ") + "। তাই প্রযুক্তিগত কারণে WAIT। " + originalRationale
-      : result.decision === "WAIT"
-        ? "চার্ট পড়া গেছে, তবে AI WAIT দিয়েছিল; দুর্বল দিকনির্দেশ বেছে নেওয়া হয়েছে। " + originalRationale
-        : originalRationale,
+    rationale: finalRationale,
     invalidation: String(result.invalidation || ""),
     visible_evidence: String(result.visible_evidence || ""),
-    chart_quality: result.chart_quality === "CLEAR" ? "CLEAR" : "UNCLEAR",
-    instrument_label: label || "UNKNOWN",
+    chart_quality: chartClear ? "CLEAR" : "UNCLEAR",
+    instrument_label: String(result.instrument_label || "UNKNOWN"),
     market_label_confirmed: result.market_label_confirmed === true,
     timeframe_confirmed: result.timeframe_confirmed === true,
     chart_timeframe: String(result.chart_timeframe || "UNKNOWN"),
     expiry_confirmed: result.expiry_confirmed === true,
     trade_expiry: String(result.trade_expiry || "UNKNOWN"),
-    visible_candle_count: Number.isInteger(candleCount) ? candleCount : 0,
+    visible_candle_count: hasCount ? rawCount : 0,
     validation_reasons: reasons
   };
 }
