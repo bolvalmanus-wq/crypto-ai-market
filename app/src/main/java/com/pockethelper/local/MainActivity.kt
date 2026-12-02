@@ -55,7 +55,7 @@ class MainActivity : Activity() {
             }
         }
         root.addView(market)
-        root.addView(text("চার্ট টাইমফ্রেম: ১ মিনিট  •  ফলাফল পর্যবেক্ষণ: ১ মিনিট", 13f, Color.LTGRAY))
+        root.addView(text("Pocket Option-এ ১ মিনিটের চার্ট ও Expiry নিজে নির্বাচন করুন। অ্যাপ ফলাফল স্বয়ংক্রিয়ভাবে যাচাই করে না; ১ মিনিট পর Win/Loss নিজে নথিভুক্ত করুন।", 13f, Color.LTGRAY))
         root.addView(text("ক্যাপচার চালু হলে অনুমতি থাকলে ফ্লোটিং বাটন নিজে থেকেই আসবে। বাটনে ট্যাপ করলে নতুন বিশ্লেষণ হবে।", 13f, Color.CYAN))
         root.addView(button("১. স্ক্রিন ক্যাপচার ও বিশ্লেষণ চালু করুন") { requestCapture() })
         root.addView(button("২. Floating button চালু করুন") { requestOverlayPermissionOrStart() })
