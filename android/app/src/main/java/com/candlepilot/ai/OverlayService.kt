@@ -22,6 +22,7 @@ class OverlayService : Service() {
     private var virtualDisplay: VirtualDisplay? = null
     private var lastProbeMillis = 0L
     private var lastEvaluatedBucket = Long.MIN_VALUE
+    private var lastHandledManualRequest = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -63,14 +64,18 @@ class OverlayService : Service() {
                         val timeframe = prefs.getLong(KEY_TIMEFRAME, DEFAULT_TIMEFRAME)
                         val result = ChartFrameProbe.inspect(frame, now, timeframe)
                         val candleBucket = now / timeframe
-                        if (candleBucket == lastEvaluatedBucket) return@setOnImageAvailableListener
-                        lastEvaluatedBucket = candleBucket
+                        val manualRequest = prefs.getLong(KEY_MANUAL_ANALYZE, 0L)
+                        val manualRequested = manualRequest > lastHandledManualRequest
+                        val newCandleBucket = candleBucket != lastEvaluatedBucket
+                        if (!newCandleBucket && !manualRequested) return@setOnImageAvailableListener
+                        if (newCandleBucket) lastEvaluatedBucket = candleBucket
+                        if (manualRequested) lastHandledManualRequest = manualRequest
                         val signal = if (result.hasChartLikeContent) {
                             SignalEngine.evaluate(result.candles, timeframe)
                         } else {
                             Signal(Direction.WAIT, "কমপক্ষে ২০টি দৃশ্যমান ক্যান্ডেল শনাক্ত হয়নি; ডেটা যাচাই করুন।")
                         }
-                        if (signal.direction == Direction.UP || signal.direction == Direction.DOWN) {
+                        if (newCandleBucket && (signal.direction == Direction.UP || signal.direction == Direction.DOWN)) {
                             val instrument = prefs.getString(KEY_INSTRUMENT, "Unknown") ?: "Unknown"
                             val stake = prefs.getString(KEY_STAKE_USD, "0")?.toDoubleOrNull() ?: 0.0
                             val estimatedPrice = result.candles.lastOrNull()?.close ?: 0.0
@@ -146,6 +151,7 @@ class OverlayService : Service() {
         const val KEY_TIMEFRAME = "timeframe_ms"
         const val KEY_INSTRUMENT = "instrument_name"
         const val KEY_STAKE_USD = "stake_usd"
+        const val KEY_MANUAL_ANALYZE = "manual_analyze_request"
         const val DEFAULT_TIMEFRAME = 60_000L
         private const val PROBE_INTERVAL_MS = 1_000L
         private const val CHANNEL = "candlepilot_status"
