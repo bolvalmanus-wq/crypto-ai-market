@@ -43,16 +43,20 @@ object AiChartAnalyzer {
             val signal = result.optString("decision", "WAIT").uppercase()
                 .takeIf { it in listOf("CALL", "PUT", "WAIT") } ?: "WAIT"
             val confidence = when (result.optString("confidence", "LOW").uppercase()) {
-                "HIGH" -> 75
-                "MEDIUM" -> 60
-                else -> 0
+                "HIGH" -> 3
+                "MEDIUM" -> 2
+                else -> 1
             }
             val rationale = result.optString("rationale", "স্পষ্ট দিক পাওয়া যায়নি।")
             val invalidation = result.optString("invalidation", "")
             val evidence = result.optString("visible_evidence", "")
-            val note = listOf(rationale, evidence, invalidation).filter { it.isNotBlank() }.joinToString(" ")
-            return ChartResult(signal, if (signal == "WAIT") 0 else confidence,
-                0, 50.0, 0.0, 0.0, result.optString("trend", "অজানা"), note)
+            val note = buildList {
+                add("AI-এর কারণ: $rationale")
+                if (evidence.isNotBlank()) add("স্ক্রিনে দেখা প্রমাণ: $evidence")
+                if (invalidation.isNotBlank()) add("যে অবস্থায় সিগন্যাল বাতিল: $invalidation")
+            }.joinToString("\\n")
+            return ChartResult(signal, confidence,
+                0, 0.0, 0.0, 0.0, result.optString("trend", "অজানা"), note)
         } finally {
             connection.disconnect()
             bytes.close()
