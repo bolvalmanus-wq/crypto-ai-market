@@ -3,7 +3,7 @@
 import { predictBrainModel } from "./brain-model.js";
 import { runAICouncil } from "./ai-council.js";
 import { extractTraderIntelligence } from "./trader-intelligence.js";
-const FRAMES = { "30m":1800000,"1h":3600000,"4h":14400000 };
+const FRAMES = { "1m":60000,"30m":1800000,"1h":3600000,"4h":14400000 };
 const clamp=(x,a=0,b=100)=>Math.max(a,Math.min(b,x));
 const finite=x=>x!==null&&x!==undefined&&x!==""&&Number.isFinite(Number(x));
 function confirmed(bars, tf, now=Date.now()){
@@ -221,7 +221,7 @@ function evaluateV2({symbol,timeframe,data,market,now=Date.now(),accountEquity=n
   const four=confirmed(frames["4h"],"4h",now);
   const one=confirmed(frames["1h"],"1h",now);
   const thirty=confirmed(frames["30m"],"30m",now);
-  const entryTf=["30m","1h","4h"].includes(timeframe)?timeframe:"30m";
+  const entryTf=["1m","30m","1h","4h"].includes(timeframe)?timeframe:"30m";
   const entry=confirmed(frames[entryTf],entryTf,now);
   const s4=stats(four),s1=stats(one),s30=stats(thirty),se=stats(entry);
   const regimes=[regimeOf(s4),regimeOf(s1),regimeOf(s30)];
@@ -243,7 +243,7 @@ function evaluateV2({symbol,timeframe,data,market,now=Date.now(),accountEquity=n
   const bid=Number(market?.ticker?.bid),ask=Number(market?.ticker?.ask);
   const spreadPct=bid>0&&ask>=bid?(ask-bid)/((ask+bid)/2)*100:null;
   const reasons=[];
-  if(!s4.valid||!s1.valid||!s30.valid||!se.valid)reasons.push("4H/1H/30M/entry timeframe-এ পর্যাপ্ত নিশ্চিত candle নেই");
+  if(!s4.valid||!s1.valid||!s30.valid||!se.valid)reasons.push("4H/1H/30M এবং entry timeframe-এ পর্যাপ্ত নিশ্চিত candle নেই");
   if(regime==="HIGH_VOLATILITY")reasons.push("High-volatility regime: নতুন trade বন্ধ");
   if(!selected)reasons.push("কোনো strategy-তে পূর্ণ entry setup নেই");
   const htfAligned=direction!==0&&(
@@ -260,7 +260,7 @@ function evaluateV2({symbol,timeframe,data,market,now=Date.now(),accountEquity=n
         ? s30Entry?.direction===direction
         : direction>0?s30.bull: s30.bear
   );
-  if(direction!==0&&!entryAligned)reasons.push("30M entry confirmation অনুপস্থিত");
+  if(direction!==0&&!entryAligned)reasons.push("30M trend/structure confirmation অনুপস্থিত");
   if(!finite(price)||price<=0)reasons.push("Live ticker price অনুপস্থিত বা অবৈধ");
   if(spreadPct===null)reasons.push("Bid/Ask spread data অনুপস্থিত");
   else if(spreadPct>Number(config.maxSpreadPct??0.10))reasons.push("Spread অনুমোদিত সীমার বেশি");
@@ -292,7 +292,7 @@ function evaluateV2({symbol,timeframe,data,market,now=Date.now(),accountEquity=n
     schema:"v2-shadow-features-1",
     capturedAt:new Date(now).toISOString(),
     regime,
-    regimeByTimeframe:{"4h":regimes[0],"1h":regimes[1],"30m":regimes[2]},
+    regimeByTimeframe:{"4h":regimes[0],"1h":regimes[1],"30m":regimes[2]},\n    entryTimeframe:entryTf,
     selectedStrategy:selected?selected[0]:"NONE",
     candidateDirection:directionName,
     scoreBreakdown:scoreParts,
@@ -321,7 +321,7 @@ function evaluateV2({symbol,timeframe,data,market,now=Date.now(),accountEquity=n
     timeframeAgreement:{ "4h":s4.bull?"LONG":s4.bear?"SHORT":"NEUTRAL","1h":s1.bull?"LONG":s1.bear?"SHORT":"NEUTRAL","30m":s30.bull?"LONG":s30.bear?"SHORT":"NEUTRAL"},
     evidence:[...(selected?.[1].evidence||[]),...candleForecast.evidence],candleForecast,contradictingEvidence:reasons,
     invalidation:decision==="LONG"?"Entry timeframe close below stop-loss / confirmed structure break":decision==="SHORT"?"Entry timeframe close above stop-loss / confirmed structure break":"No valid entry; remain flat",
-    dataQuality:{ "4h":{valid:s4.valid,count:s4.count},"1h":{valid:s1.valid,count:s1.count},"30m":{valid:s30.valid,count:s30.count},entry:{valid:se.valid,count:se.count}},
+    dataQuality:{ "4h":{valid:s4.valid,count:s4.count},"1h":{valid:s1.valid,count:s1.count},"30m":{valid:s30.valid,count:s30.count},entry:{timeframe:entryTf,valid:se.valid,count:se.count}},
     // Immutable, compact feature vector for later supervised calibration.
     // These are raw observations, not probabilities or learned weights.
     featureSnapshot,
