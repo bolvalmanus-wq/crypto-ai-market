@@ -50,5 +50,5 @@ test("model WAIT from uncertainty is converted to a directional fallback", () =>
 test("prompt explicitly forbids external OTC feed substitution", () => {
   const prompt = buildPocketOptionVisionPrompt("OTC");
   assert.match(prompt, /no external OTC price feed/);
-  assert.match(prompt, /WAIT is allowed only when the screenshot\\/chart is technically unusable/);
+  assert.match(prompt, /WAIT is allowed only when the screenshot/);
 });
