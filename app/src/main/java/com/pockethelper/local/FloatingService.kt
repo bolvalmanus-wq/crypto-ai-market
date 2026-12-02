@@ -144,7 +144,7 @@ class FloatingService : Service() {
             (bubble?.background as? GradientDrawable)?.setColor(Color.rgb(55, 68, 88))
             return
         }
-        val fresh = System.currentTimeMillis() - store.getLong("last_frame_ms", 0L) < 10_000L
+        val fresh = System.currentTimeMillis() - store.getLong("last_frame_ms", 0L) < 70_000L
         val signal = if (fresh) raw?.substringBefore("|") ?: "WAIT" else "WAIT"
         bubble?.text = if (fresh) "POCKET\n$signal" else "POCKET\nWAIT"
         val color = when (signal) {
