@@ -53,8 +53,8 @@ class ScreenCaptureService:Service(){
     bitmap.recycle()
    }catch(e:Exception){prefs.edit().putString("result","WAIT • SCAN ERROR").apply()}finally{image.close()}
   },handler)
-  display=projection?.createVirtualDisplay("CandlePilot",w,h,dm.densityDpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader!!.surface,null,handler)
   projection?.registerCallback(object:MediaProjection.Callback(){override fun onStop(){stopSelf()}},handler)
+  display=projection?.createVirtualDisplay("CandlePilot",w,h,dm.densityDpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader!!.surface,null,handler)
  }
  override fun onDestroy(){display?.release();reader?.close();projection?.stop();thread?.quitSafely();super.onDestroy()}
  override fun onBind(intent:Intent?):IBinder?=null
