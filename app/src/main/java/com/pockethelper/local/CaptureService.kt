@@ -17,7 +17,7 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
-import android.os.IBinder
+import android.os.IBinder\nimport android.provider.Settings
 
 class CaptureService : Service() {
     private var projection: MediaProjection? = null
@@ -72,6 +72,18 @@ class CaptureService : Service() {
             display = projection!!.createVirtualDisplay("PocketHelperCapture",
                 dm.widthPixels, dm.heightPixels, dm.densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader!!.surface, null, handler)
+            // Launch the overlay from the already-running foreground capture service.
+            // This avoids requiring a second manual start step after screen capture.
+            if (Settings.canDrawOverlays(this)) {
+                try { startService(Intent(this, FloatingService::class.java)) }
+                catch (overlayError: Exception) {
+                    getSharedPreferences("capture", MODE_PRIVATE).edit()
+                        .putString("last_error", "ফ্লোটিং বাটন চালু হয়নি: ${overlayError.message ?: overlayError.javaClass.simpleName}").apply()
+                }
+            } else {
+                getSharedPreferences("capture", MODE_PRIVATE).edit()
+                    .putString("last_error", "ফ্লোটিং বাটনের অনুমতি এই অ্যাপের জন্য চালু নেই। অ্যাপের Floating button চাপুন।").apply()
+            }
             reader!!.setOnImageAvailableListener({ source ->
                 val now = System.currentTimeMillis()
                 if (!analysisRequested || now - lastAnalysis < 2500) {
@@ -111,7 +123,9 @@ class CaptureService : Service() {
                     sendBroadcast(Intent(ACTION_ANALYSIS).setPackage(packageName))
                 } catch (e: Exception) {
                     getSharedPreferences("capture", MODE_PRIVATE).edit()
+                        .putString("analysis_state", "ERROR")
                         .putString("last_error", e.message ?: e.javaClass.simpleName).apply()
+                    sendBroadcast(Intent(ACTION_ANALYSIS).setPackage(packageName))
                 } finally { image.close() }
             }, handler)
             getSharedPreferences("capture", MODE_PRIVATE).edit().putString("last_error", "").apply()
