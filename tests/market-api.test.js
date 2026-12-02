@@ -73,8 +73,9 @@ test("market API rejects stale Bybit server time and falls back to fresh OKX dat
   }
   if(url.includes("okx.com")){
    if(url.includes("/ticker?"))return Response.json({code:"0",data:[{last:"100",open24h:"99",bidPx:"99.9",askPx:"100.1",ts:String(Date.now())}]});
-   const bar=url.includes("bar=30m")?1800000:url.includes("bar=1H")?3600000:14400000;
-   const rows=Array.from({length:40},(_,i)=>[String(Math.floor((now-40*bar+i*bar)/bar)*bar),"100","101","99","100","10","10","0","1"]);
+   const bar=url.includes("bar=1m")?60000:url.includes("bar=30m")?1800000:url.includes("bar=1H")?3600000:14400000;
+   const count=bar===60000?300:40;
+   const rows=Array.from({length:count},(_,i)=>[String(Math.floor((now-count*bar+i*bar)/bar)*bar),"100","101","99","100","10","10","0","1"]);
    return Response.json({code:"0",data:rows});
   }
   throw new Error("Unexpected provider URL "+url);
@@ -98,8 +99,9 @@ test("market API rejects future-dated OKX ticker data from every regional host",
   }
   if(url.includes("okx.com")){
    if(url.includes("/ticker?"))return Response.json({code:"0",data:[{last:"100",open24h:"99",bidPx:"99.9",askPx:"100.1",ts:String(Date.now()+120000)}]});
-   const bar=url.includes("bar=30m")?1800000:url.includes("bar=1H")?3600000:14400000;
-   const rows=Array.from({length:40},(_,i)=>[String(Math.floor((now-40*bar+i*bar)/bar)*bar),"100","101","99","100","10","10","0","1"]);
+   const bar=url.includes("bar=1m")?60000:url.includes("bar=30m")?1800000:url.includes("bar=1H")?3600000:14400000;
+   const count=bar===60000?300:40;
+   const rows=Array.from({length:count},(_,i)=>[String(Math.floor((now-count*bar+i*bar)/bar)*bar),"100","101","99","100","10","10","0","1"]);
    return Response.json({code:"0",data:rows});
   }
   throw new Error("Unexpected provider URL "+url);
