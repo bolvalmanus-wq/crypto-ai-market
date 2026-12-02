@@ -150,7 +150,7 @@ async function sendSignalPush(env,result) {
   if(!subscriptionKeys.length)return;
   const payload={
     title:decision,
-    body:result.symbol+" · "+({"30m":"৩০ মিনিট","1h":"১ ঘণ্টা","4h":"৪ ঘণ্টা"}[result.timeframe]||result.timeframe),
+    body:result.symbol+" · "+({"1m":"১ মিনিট","30m":"৩০ মিনিট","1h":"১ ঘণ্টা","4h":"৪ ঘণ্টা"}[result.timeframe]||result.timeframe),
     url:"/",
     tag:result.symbol+"-"+result.timeframe+"-"+decision+"-"+String(result.candleCloseTime||result.generatedAt||Date.now()),
     decision,symbol:result.symbol,timeframe:result.timeframe
@@ -893,7 +893,7 @@ async function runIndependentAnalysts(env, symbol, tf, market) {
 }
 function recommendedDurationMinutes(market, confidenceScore) {
   const tf = market.timeframe || "30m";
-  const base = {"30m":30,"1h":60,"4h":240}[tf] || 30;
+  const base = {"1m":1,"30m":30,"1h":60,"4h":240}[tf] || 30;
   let multiplier = confidenceScore >= 88 ? 3 : confidenceScore >= 78 ? 2 : 1;
   const price = Number(market.ticker?.last);
   const atr = Number(market.indicators?.atr);
@@ -1270,10 +1270,10 @@ async function runOne(env, symbol, tf, options = {}) {
       },
       entryPrice: Number(market.ticker.last),
       decidedAt: result.generatedAt,
-      durationMinutes: Number(result.analysis.durationMinutes) || ({"30m":30,"1h":60,"4h":240}[tf] || 30),
+      durationMinutes: Number(result.analysis.durationMinutes) || ({"1m":1,"30m":30,"1h":60,"4h":240}[tf] || 30),
       candleCloseTime: result.candleCloseTime,
       // Anchor the horizon to the actual closed signal candle, not scheduler execution latency.
-      expectedEvaluationAt: new Date(Date.parse(result.candleCloseTime) + (Number(result.analysis.durationMinutes) || ({"30m":30,"1h":60,"4h":240}[tf] || 30)) * 60 * 1000).toISOString(),
+      expectedEvaluationAt: new Date(Date.parse(result.candleCloseTime) + (Number(result.analysis.durationMinutes) || ({"1m":1,"30m":30,"1h":60,"4h":240}[tf] || 30)) * 60 * 1000).toISOString(),
       outcome: "PENDING"
     };
     try{
@@ -1298,7 +1298,7 @@ async function runOne(env, symbol, tf, options = {}) {
       confidenceScore:Number(result.analysis.confidenceScore)||0,
       entryPrice:Number(market.ticker.last)||Number(market.ticker.lastPrice)||null,
       decidedAt:result.generatedAt,candleCloseTime:result.candleCloseTime,
-      durationMinutes:Number(result.analysis.durationMinutes)||({"30m":30,"1h":60,"4h":240}[tf]||30),
+      durationMinutes:Number(result.analysis.durationMinutes)||({"1m":1,"30m":30,"1h":60,"4h":240}[tf]||30),
       reason:String(result.analysis.reason||"").slice(0,500),
       outcome:"PENDING",archiveVersion:2
     };
@@ -1367,7 +1367,7 @@ async function runOne(env, symbol, tf, options = {}) {
       riskReward:2, decidedAt:result.generatedAt,
       candleCloseTime:result.candleCloseTime,
       durationMinutes:({"1m":1,"30m":30,"1h":60,"4h":240}[tf]||30),
-      expectedEvaluationAt:new Date(Date.parse(result.candleCloseTime)+({"30m":30,"1h":60,"4h":240}[tf]||30)*60000).toISOString(),
+      expectedEvaluationAt:new Date(Date.parse(result.candleCloseTime)+({"1m":1,"30m":30,"1h":60,"4h":240}[tf]||30)*60000).toISOString(),
       outcome:"PENDING"
     };
     try{
@@ -1936,7 +1936,7 @@ export default {
         const cached=await env.ANALYSIS_KV.get(cacheKey,"json");
         if(cached&&cached.date===date&&Number.isFinite(Date.parse(cached.generatedAt))&&Date.now()-Date.parse(cached.generatedAt)<60000)
           return Response.json(cached,{headers:{"Cache-Control":"no-store","X-Observations-Cache":"HIT"}});
-        // Six exact reads replace KV list(): BTC/SOL x 30m/1h/4h.
+        // Eight exact reads replace KV list(): BTC/SOL x 1m/30m/1h/4h.
         const shardSpecs=["BTC","SOL"].flatMap(symbol=>["1m","30m","1h","4h"].map(timeframe=>({symbol,timeframe,key:"observation:day:v2:"+date+":"+symbol+":"+timeframe})));
         let shards=await Promise.all(shardSpecs.map(async spec=>{
           try{return await env.ANALYSIS_KV.get(spec.key,"json");}
