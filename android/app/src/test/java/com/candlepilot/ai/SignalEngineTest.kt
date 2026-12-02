@@ -13,12 +13,12 @@ class SignalEngineTest {
 
     @Test
     fun insufficientHistoryAlwaysWaits() {
-        assertEquals(Direction.WAIT, SignalEngine.evaluate(risingCandles(49)).direction)
+        assertEquals(Direction.WAIT, SignalEngine.evaluate(risingCandles(29)).direction)
     }
 
     @Test
-    fun fullEma50HistoryCanBeEvaluated() {
-        assertNotEquals(Direction.WAIT, SignalEngine.evaluate(risingCandles(60)).direction)
+    fun visibleThirtyCandleHistoryCanBeEvaluated() {
+        assertNotEquals(Direction.WAIT, SignalEngine.evaluate(risingCandles(30)).direction)
     }
 
     @Test
