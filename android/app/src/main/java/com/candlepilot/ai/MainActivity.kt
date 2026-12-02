@@ -248,7 +248,7 @@ class MainActivity : ComponentActivity() {
     private fun enterFloatingWindow() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
-                val params = PictureInPictureParams.Builder().setAspectRatio(Rational(4, 1)).build()
+                val params = PictureInPictureParams.Builder().setAspectRatio(Rational(239, 100)).build()
                 enterPictureInPictureMode(params)
             } catch (_: Exception) {
                 android.widget.Toast.makeText(this, "এই ফোনে Picture-in-Picture চালু করা যায়নি। ফোনের Picture-in-Picture সেটিংস পরীক্ষা করুন।", android.widget.Toast.LENGTH_LONG).show()
