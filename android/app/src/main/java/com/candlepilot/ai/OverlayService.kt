@@ -70,6 +70,19 @@ class OverlayService : Service() {
                         } else {
                             Signal(Direction.WAIT, "কমপক্ষে ২০টি দৃশ্যমান ক্যান্ডেল শনাক্ত হয়নি; ডেটা যাচাই করুন।")
                         }
+                        if (signal.direction == Direction.UP || signal.direction == Direction.DOWN) {
+                            val instrument = prefs.getString(KEY_INSTRUMENT, "Unknown") ?: "Unknown"
+                            val stake = prefs.getString(KEY_STAKE_USD, "0")?.toDoubleOrNull() ?: 0.0
+                            val estimatedPrice = result.candles.lastOrNull()?.close ?: 0.0
+                            SignalStatsStore(this).recordSignal(
+                                direction = signal.direction.name,
+                                instrument = instrument,
+                                timeframe = if (timeframe == 120_000L) "M2" else "M1",
+                                confidenceChecks = signal.agreementCount,
+                                estimatedPrice = estimatedPrice,
+                                stakeUsd = stake
+                            )
+                        }
                         prefs.edit()
                             .putLong(KEY_CAPTURE_TIME, result.capturedAtMillis)
                             .putInt(KEY_RED_COLUMNS, result.redColumns)
@@ -131,6 +144,8 @@ class OverlayService : Service() {
         const val KEY_SIGNAL_DIRECTION = "signal_direction"
         const val KEY_SIGNAL_REASON = "signal_reason"
         const val KEY_TIMEFRAME = "timeframe_ms"
+        const val KEY_INSTRUMENT = "instrument_name"
+        const val KEY_STAKE_USD = "stake_usd"
         const val DEFAULT_TIMEFRAME = 60_000L
         private const val PROBE_INTERVAL_MS = 1_000L
         private const val CHANNEL = "candlepilot_status"
