@@ -13,7 +13,7 @@ Native Kotlin Android companion app. The floating mini-window uses Android Pictu
 - Journal retains the newest 5,000 signals; outcome confirmation applies to the newest pending signal across dates.
 - One-tap SCAN request from the PiP window; automatic periodic screen sampling continues while capture is active.
 - Screen pixel parser that estimates candle-like OHLC geometry from red/green candle columns, omitting the right-most (forming) column.
-- Conservative indicator engine: EMA 9/21/50, RSI 14, MACD, Bollinger Bands, ADX/DMI, ATR volatility guard, Stochastic %K, support/resistance, engulfing/hammer/shooting-star patterns and breakout confirmation.
+- Conservative indicator engine: EMA 9/21/50, RSI 14, MACD, Bollinger Bands, ADX/DMI, Stochastic %K, support/resistance, engulfing/hammer/shooting-star patterns and breakout confirmation.
 - Requires at least 50 sequential estimated candles before evaluating the EMA50-based signal. This is only one full EMA period, not a fully warmed-up EMA; substantially longer verified history is preferable. Strong multi-factor confluence is distinguished from a weak directional bias, which is labelled LOW CONFIDENCE.
 - Rejects malformed prices, non-positive values, duplicate timestamps and timestamp gaps.
 - No automatic trade execution or credential collection.
