@@ -42,7 +42,7 @@ export function normalizePocketOptionVisionResult(input, marketMode) {
     reasons.push("১ মিনিটের Expiry স্ক্রিনে নিশ্চিত হয়নি");
   }
   const candleCount = Number(result.visible_candle_count);
-  if (!Number.isInteger(candleCount) || candleCount < 12) reasons.push("কমপক্ষে ১২টি স্পষ্ট ক্যান্ডেল দেখা যায়নি");
+  if (!Number.isInteger(candleCount) || candleCount < 8) reasons.push("কমপক্ষে ৮টি স্পষ্ট ক্যান্ডেল দেখা যায়নি");
   let decision = VALID_DECISIONS.has(result.decision) ? result.decision : "WAIT";
   if (reasons.length) decision = "WAIT";
   const confidence = VALID_CONFIDENCE.has(result.confidence) ? result.confidence : "LOW";
