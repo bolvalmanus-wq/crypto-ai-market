@@ -22,6 +22,7 @@ import android.widget.TextView
 class FloatingService : Service() {
     private var window: WindowManager? = null
     private var bubble: TextView? = null
+    private var closeButton: TextView? = null
     private var params: WindowManager.LayoutParams? = null
     private val handler = Handler(Looper.getMainLooper())
     private val refreshTask = object : Runnable {
@@ -82,6 +83,26 @@ class FloatingService : Service() {
                 }
             }
             window?.addView(bubble, params)
+            closeButton = TextView(this).apply {
+                text = "×"
+                textSize = 22f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.rgb(150, 45, 50))
+                    setStroke(dp(1), Color.WHITE)
+                }
+                setOnClickListener { stopSelf() }
+            }
+            val closeParams = WindowManager.LayoutParams(dp(36), dp(36), type,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT)
+            closeParams.gravity = Gravity.TOP or Gravity.END
+            closeParams.x = dp(36)
+            closeParams.y = dp(296)
+            closeButton?.contentDescription = "বন্ধ করুন"
+            window?.addView(closeButton, closeParams)
             val filter = IntentFilter(CaptureService.ACTION_ANALYSIS)
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(updates, filter, Context.RECEIVER_NOT_EXPORTED)
             else @Suppress("DEPRECATION") registerReceiver(updates, filter)
@@ -125,7 +146,9 @@ class FloatingService : Service() {
     override fun onDestroy() {
         try { unregisterReceiver(updates) } catch (_: Exception) {}
         if (bubble?.isAttachedToWindow == true) window?.removeView(bubble)
+        if (closeButton?.isAttachedToWindow == true) window?.removeView(closeButton)
         bubble = null
+        closeButton = null
         super.onDestroy()
     }
     override fun onBind(intent: Intent?) = null
