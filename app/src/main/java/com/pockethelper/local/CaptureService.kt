@@ -146,7 +146,7 @@ class CaptureService : Service() {
                         result.signal,
                         result.confidence,
                         result.trend,
-                        result.details,
+                        result.note,
                         now
                     )
                     sendBroadcast(Intent(ACTION_ANALYSIS).setPackage(packageName))
