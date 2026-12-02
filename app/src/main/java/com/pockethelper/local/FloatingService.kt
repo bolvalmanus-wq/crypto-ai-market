@@ -118,8 +118,7 @@ class FloatingService : Service() {
 
     private fun requestFreshAnalysis() {
         val store = getSharedPreferences("capture", MODE_PRIVATE)
-        val active = store.getLong("last_frame_ms", 0L) > 0L &&
-            System.currentTimeMillis() - store.getLong("last_frame_ms", 0L) < 15_000L
+        val active = store.getBoolean("capture_active", false)
         if (!active) {
             bubble?.text = "POCKET\nSTART CAPTURE"
             val open = Intent(this, MainActivity::class.java)
@@ -134,6 +133,11 @@ class FloatingService : Service() {
     private fun refreshBubble() {
         val store = getSharedPreferences("capture", MODE_PRIVATE)
         val raw = store.getString("last_result", null)
+        if (store.getString("analysis_state", "") == "ANALYZING") {
+            bubble?.text = "POCKET\nANALYZING"
+            (bubble?.background as? GradientDrawable)?.setColor(Color.rgb(55, 68, 88))
+            return
+        }
         val fresh = System.currentTimeMillis() - store.getLong("last_frame_ms", 0L) < 10_000L
         val signal = if (fresh) raw?.substringBefore("|") ?: "WAIT" else "WAIT"
         bubble?.text = if (fresh) "POCKET\n$signal" else "POCKET\nWAIT"
