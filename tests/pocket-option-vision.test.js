@@ -33,6 +33,10 @@ test("wrong timeframe, expiry, low candle count or obscured chart fails closed",
   }
 });
 
+test("common one-minute UI labels M1 and 00:01:00 are accepted", () => {
+  assert.equal(normalizePocketOptionVisionResult({ ...good, chart_timeframe: "M1", trade_expiry: "00:01:00" }, "OTC").decision, "CALL");
+});
+
 test("Normal mode rejects a screenshot whose instrument is marked OTC", () => {
   assert.equal(normalizePocketOptionVisionResult(good, "NORMAL").decision, "WAIT");
 });
