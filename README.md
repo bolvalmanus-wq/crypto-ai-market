@@ -16,8 +16,10 @@ BTC/SOL perpetual-market analysis application.
 1. Deploy the repository root as Worker `crypto-ai-market-worker`.
 2. Bind KV namespace `ANALYSIS_KV` using the ID in root `wrangler.toml`.
 3. Set `VAPID_PRIVATE_KEY` as a Worker secret. The public key is in `wrangler.toml`.
-4. In Cloudflare Pages, set `MARKET_WORKER_URL` only if the canonical Worker uses a different URL. Otherwise no scheduler URL is needed.
-5. Pages and Worker deployments are separate. A GitHub commit does not automatically prove either deployment succeeded.
+4. For Android Pocket Option screenshot analysis, set `OPENAI_API_KEY` as a separate Worker secret. Never put this key in the APK or GitHub source.
+5. Deploy the latest `android-pocket-option-helper` branch to the `crypto-ai-market-worker` Worker so `/pocket-option/analyze-image` is available. The Android app sends one screenshot only when the floating button is tapped.
+6. In Cloudflare Pages, set `MARKET_WORKER_URL` only if the canonical Worker uses a different URL. Otherwise no scheduler URL is needed.
+7. Pages and Worker deployments are separate. A GitHub commit does not automatically prove either deployment succeeded.
 
 ## Operating modes and validation
 
