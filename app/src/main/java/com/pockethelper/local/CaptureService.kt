@@ -129,7 +129,6 @@ class CaptureService : Service() {
                     sendBroadcast(Intent(ACTION_ANALYSIS).setPackage(packageName))
                 } finally { image.close() }
             }, handler)
-            getSharedPreferences("capture", MODE_PRIVATE).edit().putString("last_error", "").apply()
         } catch (e: Exception) {
             getSharedPreferences("capture", MODE_PRIVATE).edit()
                 .putString("last_error", e.message ?: e.javaClass.simpleName).apply()
