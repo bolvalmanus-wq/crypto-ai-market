@@ -25,7 +25,7 @@ Native Kotlin Android companion app. The floating mini-window uses Android Pictu
 - The screen parser estimates relative candle prices from pixel positions. It does NOT read the Pocket Option instrument, exact price scale, chart timeframe label, or platform OHLC feed. UI overlays, chart themes, zoom, candle spacing, colors, indicators and device layout can cause incorrect candle extraction.
 - The parser assumes the selected 1m/2m timeframe matches the chart currently shown. The user must select the same timeframe in CandlePilot and Pocket Option.
 - This is not a trusted exchange-price feed. It is not suitable for real-money trading. A direction displayed by the experimental pixel parser is not a verified forecast; no 70–80% accuracy is claimed.
-- The visible chart usually contains far fewer than 4,000 candles. The engine now uses 80 sequential estimated candles to make on-screen analysis technically possible; this does not equal 4,000 candles of verified historical data.
+- The visible chart usually contains far fewer than 4,000 candles. The engine currently evaluates the most recent 20 sequential estimated candles; this short lookback is not equivalent to a fully warmed-up long-period indicator history or verified historical data.
 - Pocket Option OTC prices are platform-specific. Public-market feeds must not be substituted for OTC candles. No official Pocket Option OHLC integration is included.
 - Before any use beyond experimentation, test with a demo account and record at least 100 paper signals for each instrument/timeframe; compare each signal against the next completed candle and calculate accuracy, false-signal rate and coverage. The app does not perform model training: the adaptive review only summarizes confirmed historical outcomes, and needs at least 30 resolved non-draw results per instrument/timeframe/direction before displaying a mature sample. Stop if extraction is unstable.
 - Android MediaProjection consent is required each capture session. Android controls PiP behavior. Screen capture may be blocked by protected app content or system policy.
@@ -34,7 +34,7 @@ Native Kotlin Android companion app. The floating mini-window uses Android Pictu
 1. Open CandlePilot and choose 1 minute or 2 minutes.
 2. Open the same timeframe chart in Pocket Option.
 3. Enter the asset label and intended stake amount, then return to CandlePilot and tap "ভাসমান উইন্ডো চালু করুন"; approve screen capture.
-4. Switch to Pocket Option. The PiP pill displays a direction only when the parser detects enough candle-like columns and the indicator engine passes its filters. Otherwise it displays WAIT.
+4. Switch to Pocket Option. The PiP pill displays a direction only when the parser detects enough candle-like columns and the indicator engine passes its filters. Otherwise it displays LOW DATA or LOW CONFIDENCE.
 5. Tap SCAN in the PiP pill for an on-demand scan. Confirm each result in the journal after the next candle closes; refresh the report to see daily, weekly, monthly counts, grouped historical performance and signal history.
 6. Treat all output as experimental and verify on demo only.
 
