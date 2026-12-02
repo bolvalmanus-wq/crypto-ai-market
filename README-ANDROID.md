@@ -1,25 +1,22 @@
 # Pocket Option Helper — Android screenshot-analysis prototype
 
-## Included in this branch
-- Native Android dashboard with screen-capture permission flow.
-- Floating overlay and MediaProjection screenshot capture.
-- Internet-based Vision AI request to the Cloudflare Worker when the user taps the floating analysis button.
-- Manual Normal/OTC selector; the app does not infer the market type.
-- CALL / PUT / WAIT output with the model's qualitative confidence and written visual evidence.
-- Manual win/loss journal.
-- No automatic trading.
+## Included
+- Native Android dashboard, MediaProjection screen capture and floating analysis button.
+- Internet-based Vision AI screenshot analysis through the Cloudflare Worker.
+- Manual Normal/OTC selector and CALL / PUT / WAIT output.
+- Manual result journal; no automatic trading.
 
-## Important limitations — read before using
-- The Android app's Vision AI analyzes a chart screenshot. It does **not** receive Pocket Option's private OHLC feed and does not reliably recover exact candle prices from pixels.
-- The one-minute label is an instruction for the user to select a one-minute chart/expiry in Pocket Option. The app does not yet automatically verify the broker's one-minute expiry result.
-- RSI, EMA, candle counts and win-rate statistics are not presented as measured values by the screenshot model.
-- OTC mode only labels the screenshot as OTC; it does not connect to an independently verified OTC price feed. Broker-generated OTC prices may not match public exchange data.
-- The separate BTC/SOL exchange market-data engine supports one-minute exchange candles, but that is not Pocket Option broker data and is not an OTC substitute.
-- The Cloudflare Worker must be deployed with the `OPENAI_API_KEY` secret for the Vision AI request to work. A successful Android build does not verify that server connection.
-- CALL/PUT are experimental chart interpretations, not calibrated win probabilities or guarantees. Remain in WAIT when the screenshot is unclear or the service is unavailable.
+## OTC handling and strict screenshot validation
+The AI analyzes the broker-rendered Pocket Option screenshot itself; it does not substitute BTC/SOL exchange prices or claim access to a private broker feed. Before allowing CALL/PUT, the server now requires the screenshot to visibly confirm:
+- the selected instrument and market (OTC label must be visible in OTC mode);
+- a 1-minute chart timeframe;
+- a 1-minute trade expiry;
+- a clear chart with at least 12 distinguishable candles.
 
-## Build
-Pushes to this branch or manual workflow dispatch run **Build Android APK**. A successful CI build verifies compilation only.
+If any check is missing, unclear, inconsistent or not returned by the vision model, the server forces WAIT. This is a fail-safe visual gate, not a way to obtain hidden OTC OHLC data. The broker's proprietary OTC feed is not independently accessible through this app.
 
-## Device and service validation still required
-Overlay placement, Android 15 permission behavior, capture frame quality, memory use, Worker deployment, API connectivity and the AI response must be verified before practical use. Do not trade real money based on this prototype.
+## Remaining limits
+- Screenshot-based candle interpretation is approximate; exact OHLC, RSI and EMA values are not reconstructed from pixels.
+- The one-minute expiry outcome is not automatically read from Pocket Option; the user still records win/loss manually.
+- The Worker must be deployed with the OPENAI_API_KEY secret. Repository code and CI cannot verify that secret or the user's live Worker deployment.
+- A successful build/test does not prove device-level capture, network/API operation or trading accuracy. Validate on a demo account only.
