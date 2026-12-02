@@ -10,7 +10,6 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.*
-import android.view.WindowManager
 class ScreenCaptureService:Service(){
  private var projection:MediaProjection?=null
  private var display:VirtualDisplay?=null
@@ -21,35 +20,46 @@ class ScreenCaptureService:Service(){
  override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
   createNotification()
   val code=intent?.getIntExtra("resultCode",0)?:0
-  @Suppress("DEPRECATION")\n  val data:Intent?=intent?.getParcelableExtra("data")
+  @Suppress("DEPRECATION")
+  val data:Intent?=intent?.getParcelableExtra("data")
   if(code==0||data==null){stopSelf();return START_NOT_STICKY}
-  try{val mgr=getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager;projection=mgr.getMediaProjection(code,data);startCapture()}catch(e:Exception){prefs.edit().putString("result","CAPTURE ERROR").apply();stopSelf()}
+  try{
+   val mgr=getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+   projection=mgr.getMediaProjection(code,data)
+   startCapture()
+  }catch(e:Exception){prefs.edit().putString("result","CAPTURE ERROR").apply();stopSelf()}
   return START_NOT_STICKY
  }
  private fun createNotification(){
-  val id="candlepilot_capture";val nm=getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+  val id="candlepilot_capture"
+  val nm=getSystemService(NOTIFICATION_SERVICE) as NotificationManager
   if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(NotificationChannel(id,"Chart screen analysis",NotificationManager.IMPORTANCE_LOW))
   val n=if(Build.VERSION.SDK_INT>=26)Notification.Builder(this,id) else Notification.Builder(this)
   n.setContentTitle("CandlePilot").setContentText("Screen analysis active").setSmallIcon(android.R.drawable.ic_menu_view)
   if(Build.VERSION.SDK_INT>=29)startForeground(21,n.build(),ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)else startForeground(21,n.build())
  }
  private fun startCapture(){
-  val dm=resources.displayMetrics;val w=dm.widthPixels;val h=dm.heightPixels
+  val dm=resources.displayMetrics
+  val w=dm.widthPixels;val h=dm.heightPixels
   reader=ImageReader.newInstance(w,h,PixelFormat.RGBA_8888,2)
-  thread=HandlerThread("CandlePilotCapture").also{it.start()};val handler=Handler(thread!!.looper)
+  thread=HandlerThread("CandlePilotCapture").also{it.start()}
+  val handler=Handler(thread!!.looper)
   reader!!.setOnImageAvailableListener({src->
    val image=src.acquireLatestImage()?:return@setOnImageAvailableListener
    try{
-    val plane=image.planes[0];val pad=plane.rowStride/plane.pixelStride-w
+    val minute=System.currentTimeMillis()/60000L
+    val manual=prefs.getBoolean("manual",false)
+    if(!manual&&minute==lastMinute)return@setOnImageAvailableListener
+    val plane=image.planes[0]
+    val pad=plane.rowStride/plane.pixelStride-w
     val padded=android.graphics.Bitmap.createBitmap(w+pad,h,android.graphics.Bitmap.Config.ARGB_8888)
     padded.copyPixelsFromBuffer(plane.buffer)
-    val bitmap=android.graphics.Bitmap.createBitmap(padded,0,0,w,h);padded.recycle()
-    val minute=System.currentTimeMillis()/60000L;val manual=prefs.getBoolean("manual",false)
-    if(manual||minute!=lastMinute){
-     lastMinute=minute;val candles=ChartPixelAnalyzer.extract(bitmap)
-     val result=if(candles.size<26)"WAIT • LOW DATA (${candles.size})" else SignalEngine.evaluate(candles)
-     prefs.edit().putString("result",result).putLong("updated",System.currentTimeMillis()).putBoolean("manual",false).apply()
-    }
+    val bitmap=android.graphics.Bitmap.createBitmap(padded,0,0,w,h)
+    padded.recycle()
+    lastMinute=minute
+    val candles=ChartPixelAnalyzer.extract(bitmap)
+    val result=if(candles.size<26)"WAIT • LOW DATA ("+candles.size+")" else SignalEngine.evaluate(candles)
+    prefs.edit().putString("result",result).putLong("updated",System.currentTimeMillis()).putBoolean("manual",false).apply()
     bitmap.recycle()
    }catch(e:Exception){prefs.edit().putString("result","WAIT • SCAN ERROR").apply()}finally{image.close()}
   },handler)
