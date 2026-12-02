@@ -18,6 +18,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
 
 class CaptureService : Service() {
@@ -28,6 +29,16 @@ class CaptureService : Service() {
     private var worker: HandlerThread? = null
     private var lastAnalysis = 0L
     @Volatile private var analysisRequested = false
+    private val candleTimerHandler = Handler(Looper.getMainLooper())
+    private val candleTimer = object : Runnable {
+        override fun run() {
+            analysisRequested = true
+            getSharedPreferences("capture", MODE_PRIVATE).edit()
+                .putString("analysis_state", "ANALYZING").apply()
+            sendBroadcast(Intent(ACTION_ANALYSIS).setPackage(packageName))
+            candleTimerHandler.postDelayed(this, 60_000L)
+        }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val channel = "capture_status"
@@ -85,6 +96,14 @@ class CaptureService : Service() {
                 getSharedPreferences("capture", MODE_PRIVATE).edit()
                     .putString("last_error", "ফ্লোটিং বাটনের অনুমতি এই অ্যাপের জন্য চালু নেই। অ্যাপের Floating button চাপুন।").apply()
             }
+            // Prepare a vision decision around 20 seconds before each device-clock minute boundary.
+            // This assumes the broker's candle clock is aligned with the device clock; the screenshot
+            // model still validates the visible 1m setup and the signal is not guaranteed to arrive on time.
+            val nowForSchedule = System.currentTimeMillis()
+            var firstDelay = 40_000L - (nowForSchedule % 60_000L)
+            if (firstDelay < 1_000L) firstDelay += 60_000L
+            candleTimerHandler.postDelayed(candleTimer, firstDelay)
+
             reader!!.setOnImageAvailableListener({ source ->
                 val now = System.currentTimeMillis()
                 if (!analysisRequested || now - lastAnalysis < 2500) {
@@ -121,6 +140,15 @@ class CaptureService : Service() {
                         edit.putLong("signal_since_ms", now)
                     }
                     edit.apply()
+                    SignalHistory.recordPrediction(
+                        store,
+                        if (marketMode == "OTC") "OTC" else "Normal",
+                        result.signal,
+                        result.confidence,
+                        result.trend,
+                        result.details,
+                        now
+                    )
                     sendBroadcast(Intent(ACTION_ANALYSIS).setPackage(packageName))
                 } catch (e: Exception) {
                     getSharedPreferences("capture", MODE_PRIVATE).edit()
@@ -139,6 +167,7 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         getSharedPreferences("capture", MODE_PRIVATE).edit().putBoolean("capture_active", false).apply()
+        candleTimerHandler.removeCallbacks(candleTimer)
         display?.release()
         reader?.close()
         projectionCallback?.let { projection?.unregisterCallback(it) }
