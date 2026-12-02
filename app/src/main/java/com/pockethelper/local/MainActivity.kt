@@ -150,7 +150,8 @@ class MainActivity : Activity() {
                 signal.text = shownSignal
                 signal.setTextColor(when (shownSignal) { "CALL" -> Color.GREEN; "PUT" -> Color.RED; else -> Color.YELLOW })
                 val mode = if (prefs.getInt("market_mode", 0) == 1) "OTC" else "Normal"
-                val confidenceLabel = when (p[1].toIntOrNull() ?: 0) { 3 -> "উচ্চ"; 2 -> "মাঝারি"; else -> "কম/অনিশ্চিত" }\n                details.text = if (!frameFresh) "সর্বশেষ স্ক্রিনশট ১০ সেকেন্ডের বেশি পুরোনো। নতুন ফল পেতে ফ্লোটিং বাটনে ট্যাপ করুন। এখন নিরাপত্তার জন্য WAIT।" else\n                    "মার্কেট: $mode\nবিশ্লেষণ: স্ক্রিনশট-ভিত্তিক Vision AI\nAI আস্থার স্তর: $confidenceLabel (শতাংশ নয়)\nট্রেন্ড: ${p[6]}\nAI পর্যবেক্ষণ ও কারণ:\n${p[7]}\n\nনোট: এই Vision AI স্ক্রিনশট থেকে RSI/EMA/ক্যান্ডেল সংখ্যা নির্ভরযোগ্যভাবে গণনা করে না; তাই সেগুলো দেখানো হচ্ছে না।\nসর্বশেষ বিশ্লেষণ: ${java.text.DateFormat.getTimeInstance().format(java.util.Date(prefs.getLong("last_frame_ms", 0L)))}"
+                val confidenceLabel = when (p[1].toIntOrNull() ?: 0) { 3 -> "উচ্চ"; 2 -> "মাঝারি"; else -> "কম/অনিশ্চিত" }
+                details.text = if (!frameFresh) "সর্বশেষ স্ক্রিনশট ১০ সেকেন্ডের বেশি পুরোনো। নতুন ফল পেতে ফ্লোটিং বাটনে ট্যাপ করুন। এখন নিরাপত্তার জন্য WAIT।" else\n                    "মার্কেট: $mode\nবিশ্লেষণ: স্ক্রিনশট-ভিত্তিক Vision AI\nAI আস্থার স্তর: $confidenceLabel (শতাংশ নয়)\nট্রেন্ড: ${p[6]}\nAI পর্যবেক্ষণ ও কারণ:\n${p[7]}\n\nনোট: এই Vision AI স্ক্রিনশট থেকে RSI/EMA/ক্যান্ডেল সংখ্যা নির্ভরযোগ্যভাবে গণনা করে না; তাই সেগুলো দেখানো হচ্ছে না।\nসর্বশেষ বিশ্লেষণ: ${java.text.DateFormat.getTimeInstance().format(java.util.Date(prefs.getLong("last_frame_ms", 0L)))}"
             }
         }
         val error = prefs.getString("last_error", "") ?: ""
