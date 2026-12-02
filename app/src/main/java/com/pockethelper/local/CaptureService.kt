@@ -17,7 +17,8 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
-import android.os.IBinder\nimport android.provider.Settings
+import android.os.IBinder
+import android.provider.Settings
 
 class CaptureService : Service() {
     private var projection: MediaProjection? = null
