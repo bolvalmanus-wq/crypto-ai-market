@@ -102,16 +102,21 @@ class OverlayService : Service() {
                         val manualRequest = prefs.getLong(KEY_MANUAL_ANALYZE, 0L)
                         val manualRequested = manualRequest > lastHandledManualRequest
                         val newCandleBucket = candleBucket != lastEvaluatedBucket
-                        // Automatic analysis runs once per candle. A manual SCAN always re-runs
-                        // the current frame, but does not create a duplicate journal entry.
+                        // Do not lock a candle bucket while the chart is still unrecognized.
+                        // Retry automatically on the next frame until a valid direction exists.
+                        // Manual SCAN always re-runs the current frame, even within a locked bucket.
                         val shouldEvaluate = newCandleBucket || manualRequested
                         if (!shouldEvaluate) return@setOnImageAvailableListener
-                        lastEvaluatedBucket = candleBucket
                         if (manualRequested) lastHandledManualRequest = manualRequest
                         val signal = if (result.hasChartLikeContent) {
                             SignalEngine.evaluate(result.candles, timeframe)
                         } else {
                             Signal(Direction.WAIT, "কমপক্ষে ৩টি দৃশ্যমান ক্যান্ডেল শনাক্ত হয়নি; চার্টের রং/অঞ্চল যাচাই করুন।")
+                        }
+                        // Lock only after a real direction is produced from a recognized frame.
+                        // LOW DATA / invalid sequences remain eligible for automatic retry.
+                        if (result.hasChartLikeContent && signal.direction != Direction.WAIT) {
+                            lastEvaluatedBucket = candleBucket
                         }
                         if (newCandleBucket && (signal.direction == Direction.UP || signal.direction == Direction.DOWN)) {
                             val instrument = prefs.getString(KEY_INSTRUMENT, "Unknown") ?: "Unknown"
