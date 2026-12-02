@@ -55,7 +55,7 @@ class MainActivity : Activity() {
             }
         }
         root.addView(market)
-        root.addView(text("Pocket Option-এ ১ মিনিটের চার্ট ও Expiry নিজে নির্বাচন করুন। অ্যাপ ফলাফল স্বয়ংক্রিয়ভাবে যাচাই করে না; ১ মিনিট পর Win/Loss নিজে নথিভুক্ত করুন।", 13f, Color.LTGRAY))
+        root.addView(text("Pocket Option-এ ১ মিনিটের চার্ট ও ১ মিনিটের Expiry নির্বাচন করুন। OTC হলে ইন্সট্রুমেন্টের নামের পাশে OTC লেখা, চার্টের 1m টাইমফ্রেম ও 1m Expiry—তিনটিই স্ক্রিনশটে দৃশ্যমান রাখুন। এগুলো না দেখা গেলে AI নিরাপত্তার জন্য WAIT দেবে। ফলাফল এখনো নিজে Win/Loss হিসেবে নথিভুক্ত করতে হবে।", 13f, Color.LTGRAY))
         root.addView(text("ক্যাপচার চালু হলে অনুমতি থাকলে ফ্লোটিং বাটন নিজে থেকেই আসবে। বাটনে ট্যাপ করলে নতুন বিশ্লেষণ হবে।", 13f, Color.CYAN))
         root.addView(button("১. স্ক্রিন ক্যাপচার ও বিশ্লেষণ চালু করুন") { requestCapture() })
         root.addView(button("২. Floating button চালু করুন") { requestOverlayPermissionOrStart() })
