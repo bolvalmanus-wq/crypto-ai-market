@@ -111,7 +111,13 @@ class FloatingService : Service() {
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(updates, filter, Context.RECEIVER_NOT_EXPORTED)
             else @Suppress("DEPRECATION") registerReceiver(updates, filter)
             handler.post(refreshTask)
-        } catch (_: Exception) { stopSelf() }
+        } catch (e: Exception) {
+            getSharedPreferences("capture", MODE_PRIVATE).edit()
+                .putString("last_error", "ফ্লোটিং বাটন তৈরি হয়নি: ${e.message ?: e.javaClass.simpleName}")
+                .apply()
+            sendBroadcast(Intent(CaptureService.ACTION_ANALYSIS).setPackage(packageName))
+            stopSelf()
+        }
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
