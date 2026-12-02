@@ -30,12 +30,12 @@ export function normalizePocketOptionVisionResult(input, marketMode) {
   if (market === "OTC" && !/\bOTC\b/i.test(label)) reasons.push("ইন্সট্রুমেন্টের নামে OTC লেখা দেখা যায়নি");
   if (market === "NORMAL" && /\bOTC\b/i.test(label)) reasons.push("স্ক্রিনে OTC দেখা যাচ্ছে, কিন্তু Normal নির্বাচন করা");
   const chartFrame = String(result.chart_timeframe || "").trim();
-  const oneMinuteChart = /^(?:1\\s*(?:m|min|minute|minutes|মিনিট)|m1)$/i.test(chartFrame);
+  const oneMinuteChart = /^(?:1\s*(?:m|min|minute|minutes|মিনিট)|m1)$/i.test(chartFrame);
   if (result.timeframe_confirmed !== true || !oneMinuteChart) {
     reasons.push("১ মিনিটের চার্ট টাইমফ্রেম নিশ্চিত হয়নি");
   }
   const expiry = String(result.trade_expiry || "").trim();
-  const oneMinuteExpiry = /^(?:1\\s*(?:m|min|minute|minutes|মিনিট)|00:01(?::00)?|01:00)$/i.test(expiry);
+  const oneMinuteExpiry = /^(?:1\s*(?:m|min|minute|minutes|মিনিট)|00:01(?::00)?|01:00)$/i.test(expiry);
   if (result.expiry_confirmed !== true || !oneMinuteExpiry) {
     reasons.push("১ মিনিটের Expiry স্ক্রিনে নিশ্চিত হয়নি");
   }
