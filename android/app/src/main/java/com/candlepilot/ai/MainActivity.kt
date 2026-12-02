@@ -182,13 +182,22 @@ class MainActivity : ComponentActivity() {
                             StatLine("ফলাফল অপেক্ষমাণ", stats.value.pending)
                             StatLine("সঠিকতার হার", "${stats.value.accuracy}%")
                             Spacer(Modifier.height(8.dp))
+                            Text("এই সপ্তাহ", style = MaterialTheme.typography.titleMedium)
+                            StatLine("সিদ্ধান্ত", weekStats.value.decisions)
+                            StatLine("সঠিক / ভুল / ড্র", "${weekStats.value.correct} / ${weekStats.value.wrong} / ${weekStats.value.draw}")
+                            StatLine("সঠিকতার হার", "${weekStats.value.accuracy}%")
+                            Text("এই মাস", style = MaterialTheme.typography.titleMedium)
+                            StatLine("সিদ্ধান্ত", monthStats.value.decisions)
+                            StatLine("সঠিক / ভুল / ড্র", "${monthStats.value.correct} / ${monthStats.value.wrong} / ${monthStats.value.draw}")
+                            StatLine("সঠিকতার হার", "${monthStats.value.accuracy}%")
+                            Spacer(Modifier.height(8.dp))
                             Text("সর্বশেষ অপেক্ষমাণ সিগন্যালের ফলাফল নিশ্চিত করুন:", style = MaterialTheme.typography.bodySmall)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(onClick = { if (statsStore.markLatestPending("CORRECT")) { stats.value = statsStore.today(); history.value = statsStore.history(); weekStats.value = statsStore.thisWeek(); monthStats.value = statsStore.thisMonth(); adaptive.value = statsStore.adaptivePerformance() } }, enabled = stats.value.pending > 0, modifier = Modifier.weight(1f)) { Text("সঠিক") }
-                                OutlinedButton(onClick = { if (statsStore.markLatestPending("WRONG")) { stats.value = statsStore.today(); history.value = statsStore.history() } }, enabled = stats.value.pending > 0, modifier = Modifier.weight(1f)) { Text("ভুল") }
-                                OutlinedButton(onClick = { if (statsStore.markLatestPending("DRAW")) { stats.value = statsStore.today(); history.value = statsStore.history() } }, enabled = stats.value.pending > 0, modifier = Modifier.weight(1f)) { Text("ড্র") }
+                                OutlinedButton(onClick = { if (statsStore.markLatestPending("CORRECT")) { stats.value = statsStore.today(); history.value = statsStore.history(); weekStats.value = statsStore.thisWeek(); monthStats.value = statsStore.thisMonth(); adaptive.value = statsStore.adaptivePerformance(); weekStats.value = statsStore.thisWeek(); monthStats.value = statsStore.thisMonth(); adaptive.value = statsStore.adaptivePerformance() } }, enabled = stats.value.pending > 0, modifier = Modifier.weight(1f)) { Text("সঠিক") }
+                                OutlinedButton(onClick = { if (statsStore.markLatestPending("WRONG")) { stats.value = statsStore.today(); history.value = statsStore.history(); weekStats.value = statsStore.thisWeek(); monthStats.value = statsStore.thisMonth(); adaptive.value = statsStore.adaptivePerformance() } }, enabled = stats.value.pending > 0, modifier = Modifier.weight(1f)) { Text("ভুল") }
+                                OutlinedButton(onClick = { if (statsStore.markLatestPending("DRAW")) { stats.value = statsStore.today(); history.value = statsStore.history(); weekStats.value = statsStore.thisWeek(); monthStats.value = statsStore.thisMonth(); adaptive.value = statsStore.adaptivePerformance() } }, enabled = stats.value.pending > 0, modifier = Modifier.weight(1f)) { Text("ড্র") }
                             }
-                            TextButton(onClick = { stats.value = statsStore.today(); history.value = statsStore.history() }) { Text("রেকর্ড রিফ্রেশ করুন") }
+                            TextButton(onClick = { stats.value = statsStore.today(); history.value = statsStore.history(); weekStats.value = statsStore.thisWeek(); monthStats.value = statsStore.thisMonth(); adaptive.value = statsStore.adaptivePerformance() }) { Text("রেকর্ড রিফ্রেশ করুন") }
                             Spacer(Modifier.height(12.dp))
                             Text("ঐতিহাসিক পারফরম্যান্স (Adaptive Review)", style = MaterialTheme.typography.titleMedium)
                             Text("প্রতি অ্যাসেট/টাইমফ্রেম/দিকের অন্তত ৩০টি নিশ্চিত ফল না হওয়া পর্যন্ত নমুনা অপর্যাপ্ত দেখানো হবে। এটি পরিসংখ্যানভিত্তিক পর্যালোচনা; স্বয়ংক্রিয়ভাবে কৌশল বা মডেল বদলায় না।", style = MaterialTheme.typography.bodySmall)
