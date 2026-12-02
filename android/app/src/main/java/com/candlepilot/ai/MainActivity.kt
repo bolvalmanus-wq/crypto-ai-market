@@ -97,8 +97,21 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text("CANDLEPILOT  •  NEXT CANDLE", color = Color(0xFF91A8C2),
-                                style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("CANDLEPILOT AI", color = Color(0xFF91A8C2),
+                                    style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                TextButton(
+                                    onClick = {
+                                        getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE).edit()
+                                            .putLong(OverlayService.KEY_MANUAL_ANALYZE, System.currentTimeMillis()).apply()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                ) { Text("✦ SCAN", color = Color.White, style = MaterialTheme.typography.labelSmall) }
+                            }
                             Text(
                                 scanStatus.value,
                                 color = when {
