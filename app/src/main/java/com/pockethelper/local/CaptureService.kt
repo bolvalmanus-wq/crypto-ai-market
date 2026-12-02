@@ -26,6 +26,7 @@ class CaptureService : Service() {
     private var projectionCallback: MediaProjection.Callback? = null
     private var worker: HandlerThread? = null
     private var lastAnalysis = 0L
+    @Volatile private var analysisRequested = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val channel = "capture_status"
@@ -44,6 +45,7 @@ class CaptureService : Service() {
         if (projection != null) {
             if (intent?.action == ACTION_ANALYZE_NOW) {
                 lastAnalysis = 0L
+                analysisRequested = true
                 getSharedPreferences("capture", MODE_PRIVATE).edit()
                     .putString("analysis_state", "ANALYZING").apply()
                 sendBroadcast(Intent(ACTION_ANALYSIS).setPackage(packageName))
@@ -66,16 +68,18 @@ class CaptureService : Service() {
                 override fun onStop() { stopSelf() }
             }
             projection!!.registerCallback(projectionCallback!!, handler)
+            getSharedPreferences("capture", MODE_PRIVATE).edit().putBoolean("capture_active", true).apply()
             display = projection!!.createVirtualDisplay("PocketHelperCapture",
                 dm.widthPixels, dm.heightPixels, dm.densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader!!.surface, null, handler)
             reader!!.setOnImageAvailableListener({ source ->
                 val now = System.currentTimeMillis()
-                if (now - lastAnalysis < 2500) {
+                if (!analysisRequested || now - lastAnalysis < 2500) {
                     source.acquireLatestImage()?.close()
                     return@setOnImageAvailableListener
                 }
                 val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+                analysisRequested = false
                 try {
                     val plane = image.planes[0]
                     val paddedWidth = plane.rowStride / plane.pixelStride
@@ -120,6 +124,7 @@ class CaptureService : Service() {
     }
 
     override fun onDestroy() {
+        getSharedPreferences("capture", MODE_PRIVATE).edit().putBoolean("capture_active", false).apply()
         display?.release()
         reader?.close()
         projectionCallback?.let { projection?.unregisterCallback(it) }
