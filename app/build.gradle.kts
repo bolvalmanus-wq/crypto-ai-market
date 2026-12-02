@@ -11,8 +11,8 @@ android {
         applicationId = "com.pockethelper.local"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.4.1-ai-fix"
+        versionCode = 7
+        versionName = "0.5.0-candle-scheduler"
     }
 
     // Keep Java and Kotlin bytecode targets aligned; Kotlin 2.x validates this.
