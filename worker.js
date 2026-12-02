@@ -1679,7 +1679,7 @@ export default {
         }
         const textOutput = (data.output || []).flatMap(item => item.content || [])
           .filter(item => item.type === "output_text").map(item => item.text || "").join("\\n").trim();
-        const cleaned = textOutput.replace(/^\\x60{3}(?:json)?\\s*/i, "").replace(/\\s*\\x60{3}$/, "");
+        const cleaned = textOutput.replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/, "");
         let result;
         try { result = JSON.parse(cleaned); } catch { return Response.json({ error: "AI returned an unreadable analysis" }, { status: 502 }); }
         if (!["CALL", "PUT", "WAIT"].includes(result.decision)) result.decision = "WAIT";
