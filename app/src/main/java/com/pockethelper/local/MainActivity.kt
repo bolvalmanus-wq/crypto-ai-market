@@ -165,7 +165,7 @@ class MainActivity : Activity() {
         if (error.isNotBlank()) status.text = "ক্যাপচার/বিশ্লেষণ সমস্যা: $error"
         else if (prefs.getLong("last_capture_ms", 0L) > 0) status.text = "স্ক্রিন ফ্রেম বিশ্লেষণ চলছে।"
         val wins = prefs.getInt("wins", 0); val losses = prefs.getInt("losses", 0)
-        stats.text = "ম্যানুয়াল ট্রেড ফলাফল: জয় $wins  •  হার $losses  •  মোট ${wins + losses}\\n\\n" + SignalHistory.summary(prefs)
+        stats.text = "ম্যানুয়াল ট্রেড ফলাফল: জয় $wins  •  হার $losses  •  মোট ${wins + losses}\n\n" + SignalHistory.summary(prefs)
     }
 
     private fun recordOutcome(win: Boolean) {
