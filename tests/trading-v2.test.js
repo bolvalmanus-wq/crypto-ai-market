@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { evaluateV2 } from "../trading-v2.js";
-const STEP={"30m":1800000,"1h":3600000,"4h":14400000};
+const STEP={"1m":60000,"30m":1800000,"1h":3600000,"4h":14400000};
 function makeBars(tf,count=240,direction=1,now=Date.now()){
  const step=STEP[tf],lastOpen=Math.floor(now/step)*step-step,first=lastOpen-(count-1)*step;
  return Array.from({length:count},(_,i)=>{
@@ -9,7 +9,7 @@ function makeBars(tf,count=240,direction=1,now=Date.now()){
   return {time:first+i*step,open,high:Math.max(open,close)+.15,low:Math.min(open,close)-.15,close,volume:i===count-1?160:100,confirmed:true};
  });
 }
-function makeData(now=Date.now(),fourHourDirection=1){return {candles:{"4h":makeBars("4h",240,fourHourDirection,now),"1h":makeBars("1h",240,1,now),"30m":makeBars("30m",240,1,now)}};}
+function makeData(now=Date.now(),fourHourDirection=1){return {candles:{"1m":makeBars("1m",300,1,now),"4h":makeBars("4h",240,fourHourDirection,now),"1h":makeBars("1h",240,1,now),"30m":makeBars("30m",240,1,now)}};}
 function makeMarket(data){const last=data.candles["30m"].at(-1).close;return {ticker:{last,bid:last-.01,ask:last+.01}};}
 
 test("V2 emits a compact immutable feature snapshot for later model calibration",()=>{
@@ -50,5 +50,25 @@ test("V2 discards history before a candle gap instead of calculating across miss
  const result=evaluateV2({symbol:"BTC",timeframe:"30m",data,market:makeMarket(data),now});
  assert.equal(result.dataQuality["30m"].valid,false);
  assert.ok(result.dataQuality["30m"].count<210);
+ assert.equal(result.decision,"NO TRADE");
+});
+
+test("V2 accepts confirmed 1m entry candles while retaining 30m/1h/4h context",()=>{
+ const now=Date.now(),data=makeData(now),market=makeMarket(data);
+ const result=evaluateV2({symbol:"BTC",timeframe:"1m",data,market,now});
+ assert.equal(result.liveTrading,false);
+ assert.equal(result.dataQuality.entry.timeframe,"1m");
+ assert.equal(result.dataQuality.entry.valid,true);
+ assert.equal(result.dataQuality["30m"].valid,true);
+ assert.equal(result.dataQuality["1h"].valid,true);
+ assert.equal(result.dataQuality["4h"].valid,true);
+ assert.ok(["LONG","SHORT","NO TRADE"].includes(result.decision));
+});
+test("V2 refuses 1m entries when 1m history is missing or discontinuous",()=>{
+ const now=Date.now(),data=makeData(now),market=makeMarket(data);
+ data.candles["1m"].splice(80,100);
+ const result=evaluateV2({symbol:"BTC",timeframe:"1m",data,market,now});
+ assert.equal(result.dataQuality.entry.timeframe,"1m");
+ assert.equal(result.dataQuality.entry.valid,false);
  assert.equal(result.decision,"NO TRADE");
 });
