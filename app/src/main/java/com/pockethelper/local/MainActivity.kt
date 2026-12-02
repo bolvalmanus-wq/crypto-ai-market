@@ -134,7 +134,13 @@ class MainActivity : Activity() {
                     val service = Intent(this, CaptureService::class.java)
                         .putExtra("resultCode", resultCode).putExtra("data", data)
                     if (Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
-                    status.text = if (Settings.canDrawOverlays(this)) "ক্যাপচার শুরু হয়েছে। ফ্লোটিং বাটন স্ক্রিনে আসার কথা—চার্ট সামনে রাখুন, বাটনে ট্যাপ করে বিশ্লেষণ করুন।" else "ক্যাপচার শুরু হয়েছে। ফ্লোটিং বাটনের অনুমতি আগে থেকে নেই—অ্যাপের Floating button চালু করুন।"
+                    if (Settings.canDrawOverlays(this)) {
+                        // Launch overlay while Activity is foreground; do not rely only on a background service.
+                        startFloatingOverlay()
+                        status.text = "ক্যাপচার শুরু হয়েছে। ফ্লোটিং বাটন চালু করা হয়েছে—চার্ট সামনে রাখুন এবং বাটনে ট্যাপ করুন।"
+                    } else {
+                        status.text = "ক্যাপচার শুরু হয়েছে। এই অ্যাপের ফ্লোটিং অনুমতি চালু করা প্রয়োজন।"
+                    }
                 } catch (e: Exception) { status.text = "ক্যাপচার সার্ভিস ব্যর্থ: ${e.message}" }
             } else status.text = "স্ক্রিন ক্যাপচার অনুমতি বাতিল হয়েছে।"
         }
