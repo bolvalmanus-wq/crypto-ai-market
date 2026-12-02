@@ -99,13 +99,16 @@ class OverlayService : Service() {
                         val manualRequest = prefs.getLong(KEY_MANUAL_ANALYZE, 0L)
                         val manualRequested = manualRequest > lastHandledManualRequest
                         val newCandleBucket = candleBucket != lastEvaluatedBucket
-                        if (!newCandleBucket && !manualRequested) return@setOnImageAvailableListener
-                        if (newCandleBucket) lastEvaluatedBucket = candleBucket
+                        // One locked decision per candle bucket: a manual tap can trigger the first
+                        // scan, but cannot repaint the signal repeatedly during the same minute.
+                        val shouldEvaluate = newCandleBucket || (manualRequested && lastEvaluatedBucket != candleBucket)
+                        if (!shouldEvaluate) return@setOnImageAvailableListener
+                        lastEvaluatedBucket = candleBucket
                         if (manualRequested) lastHandledManualRequest = manualRequest
                         val signal = if (result.hasChartLikeContent) {
                             SignalEngine.evaluate(result.candles, timeframe)
                         } else {
-                            Signal(Direction.WAIT, "কমপক্ষে ৫০টি ধারাবাহিক ক্যান্ডেল শনাক্ত হয়নি; ডেটা যাচাই করুন।")
+                            Signal(Direction.WAIT, "কমপক্ষে ৩০টি ধারাবাহিক ক্যান্ডেল শনাক্ত হয়নি; ডেটা যাচাই করুন।")
                         }
                         if (newCandleBucket && (signal.direction == Direction.UP || signal.direction == Direction.DOWN)) {
                             val instrument = prefs.getString(KEY_INSTRUMENT, "Unknown") ?: "Unknown"
