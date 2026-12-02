@@ -41,7 +41,15 @@ class CaptureService : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         else startForeground(9, notification)
 
-        if (projection != null) return START_NOT_STICKY
+        if (projection != null) {
+            if (intent?.action == ACTION_ANALYZE_NOW) {
+                lastAnalysis = 0L
+                getSharedPreferences("capture", MODE_PRIVATE).edit()
+                    .putString("analysis_state", "ANALYZING").apply()
+                sendBroadcast(Intent(ACTION_ANALYSIS).setPackage(packageName))
+            }
+            return START_NOT_STICKY
+        }
         val code = intent?.getIntExtra("resultCode", Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
         val data: Intent? = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra("data", Intent::class.java)
             else @Suppress("DEPRECATION") intent?.getParcelableExtra("data")
@@ -84,6 +92,7 @@ class CaptureService : Service() {
                         .putLong("last_capture_ms", now)
                         .putLong("last_frame_ms", now)
                         .putString("last_result", result.encode())
+                        .putString("analysis_state", "READY")
                         .putString("last_error", "")
                     if (previousSignal != result.signal || store.getLong("signal_since_ms", 0L) == 0L) {
                         edit.putLong("signal_since_ms", now)
@@ -114,5 +123,8 @@ class CaptureService : Service() {
     }
     override fun onBind(intent: Intent?) = null
 
-    companion object { const val ACTION_ANALYSIS = "com.pockethelper.local.ANALYSIS_UPDATED" }
+    companion object {
+        const val ACTION_ANALYSIS = "com.pockethelper.local.ANALYSIS_UPDATED"
+        const val ACTION_ANALYZE_NOW = "com.pockethelper.local.ANALYZE_NOW"
+    }
 }
