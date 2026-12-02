@@ -144,10 +144,13 @@ class MainActivity : Activity() {
         if (raw != null) {
             val p = raw.split("|")
             if (p.size >= 8) {
-                signal.text = p[0]
-                signal.setTextColor(when (p[0]) { "CALL" -> Color.GREEN; "PUT" -> Color.RED; else -> Color.YELLOW })
+                val frameFresh = System.currentTimeMillis() - prefs.getLong("last_frame_ms", 0L) < 10_000L
+                val shownSignal = if (frameFresh) p[0] else "WAIT"
+                signal.text = shownSignal
+                signal.setTextColor(when (shownSignal) { "CALL" -> Color.GREEN; "PUT" -> Color.RED; else -> Color.YELLOW })
                 val mode = if (prefs.getInt("market_mode", 0) == 1) "OTC" else "Normal"
-                details.text = "মার্কেট: $mode\nশনাক্ত ক্যান্ডেল: ${p[2]}\nআনুমানিক confidence: ${p[1]}%\nRSI(14): ${p[3]}\nEMA(5): ${p[4]}  •  EMA(12): ${p[5]}\nট্রেন্ড: ${p[6]}\n${p[7]}\nসর্বশেষ ফ্রেম: ${prefs.getLong("last_frame_ms", 0L)}"
+                details.text = if (!frameFresh) "স্ক্রিন ক্যাপচার ১০ সেকেন্ডের বেশি পুরোনো। নিরাপত্তার জন্য WAIT দেখানো হচ্ছে।" else
+                    "মার্কেট: $mode\nশনাক্ত ক্যান্ডেল: ${p[2]}\nআনুমানিক confidence: ${p[1]}%\nRSI(14): ${p[3]}\nEMA(5): ${p[4]}  •  EMA(12): ${p[5]}\nট্রেন্ড: ${p[6]}\n${p[7]}\nসর্বশেষ ফ্রেম: ${prefs.getLong("last_frame_ms", 0L)}"
             }
         }
         val error = prefs.getString("last_error", "") ?: ""
