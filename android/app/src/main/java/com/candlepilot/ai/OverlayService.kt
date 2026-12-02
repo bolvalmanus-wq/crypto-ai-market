@@ -95,6 +95,9 @@ class OverlayService : Service() {
                         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
                         val timeframe = prefs.getLong(KEY_TIMEFRAME, DEFAULT_TIMEFRAME)
                         val result = ChartFrameProbe.inspect(frame, now, timeframe)
+                        // Keep the displayed signal fresh throughout the candle even though
+                        // the decision itself is intentionally evaluated only once per bucket.
+                        prefs.edit().putLong(KEY_CAPTURE_TIME, result.capturedAtMillis).apply()
                         val candleBucket = now / timeframe
                         val manualRequest = prefs.getLong(KEY_MANUAL_ANALYZE, 0L)
                         val manualRequested = manualRequest > lastHandledManualRequest
