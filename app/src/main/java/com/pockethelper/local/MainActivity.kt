@@ -56,6 +56,7 @@ class MainActivity : Activity() {
         }
         root.addView(market)
         root.addView(text("চার্ট টাইমফ্রেম: ১ মিনিট  •  ফলাফল পর্যবেক্ষণ: ১ মিনিট", 13f, Color.LTGRAY))
+        root.addView(text("ক্যাপচার চালু হলে অনুমতি থাকলে ফ্লোটিং বাটন নিজে থেকেই আসবে। বাটনে ট্যাপ করলে নতুন বিশ্লেষণ হবে।", 13f, Color.CYAN))
         root.addView(button("১. স্ক্রিন ক্যাপচার ও বিশ্লেষণ চালু করুন") { requestCapture() })
         root.addView(button("২. Floating button চালু করুন") { requestOverlayPermissionOrStart() })
         root.addView(button("স্ক্রিন বিশ্লেষণ বন্ধ করুন") {
@@ -133,7 +134,7 @@ class MainActivity : Activity() {
                     val service = Intent(this, CaptureService::class.java)
                         .putExtra("resultCode", resultCode).putExtra("data", data)
                     if (Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
-                    status.text = "ক্যাপচার সার্ভিস শুরু হয়েছে। চার্ট স্ক্রিন সামনে রাখুন।"
+                    status.text = if (Settings.canDrawOverlays(this)) "ক্যাপচার শুরু হয়েছে। ফ্লোটিং বাটন স্ক্রিনে আসার কথা—চার্ট সামনে রাখুন, বাটনে ট্যাপ করে বিশ্লেষণ করুন।" else "ক্যাপচার শুরু হয়েছে। ফ্লোটিং বাটনের অনুমতি আগে থেকে নেই—অ্যাপের Floating button চালু করুন।"
                 } catch (e: Exception) { status.text = "ক্যাপচার সার্ভিস ব্যর্থ: ${e.message}" }
             } else status.text = "স্ক্রিন ক্যাপচার অনুমতি বাতিল হয়েছে।"
         }
@@ -149,8 +150,7 @@ class MainActivity : Activity() {
                 signal.text = shownSignal
                 signal.setTextColor(when (shownSignal) { "CALL" -> Color.GREEN; "PUT" -> Color.RED; else -> Color.YELLOW })
                 val mode = if (prefs.getInt("market_mode", 0) == 1) "OTC" else "Normal"
-                details.text = if (!frameFresh) "স্ক্রিন ক্যাপচার ১০ সেকেন্ডের বেশি পুরোনো। নিরাপত্তার জন্য WAIT দেখানো হচ্ছে।" else
-                    "মার্কেট: $mode\nশনাক্ত ক্যান্ডেল: ${p[2]}\nআনুমানিক confidence: ${p[1]}%\nRSI(14): ${p[3]}\nEMA(5): ${p[4]}  •  EMA(12): ${p[5]}\nট্রেন্ড: ${p[6]}\n${p[7]}\nসর্বশেষ ফ্রেম: ${prefs.getLong("last_frame_ms", 0L)}"
+                val confidenceLabel = when (p[1].toIntOrNull() ?: 0) { 3 -> "উচ্চ"; 2 -> "মাঝারি"; else -> "কম/অনিশ্চিত" }\n                details.text = if (!frameFresh) "সর্বশেষ স্ক্রিনশট ১০ সেকেন্ডের বেশি পুরোনো। নতুন ফল পেতে ফ্লোটিং বাটনে ট্যাপ করুন। এখন নিরাপত্তার জন্য WAIT।" else\n                    "মার্কেট: $mode\nবিশ্লেষণ: স্ক্রিনশট-ভিত্তিক Vision AI\nAI আস্থার স্তর: $confidenceLabel (শতাংশ নয়)\nট্রেন্ড: ${p[6]}\nAI পর্যবেক্ষণ ও কারণ:\n${p[7]}\n\nনোট: এই Vision AI স্ক্রিনশট থেকে RSI/EMA/ক্যান্ডেল সংখ্যা নির্ভরযোগ্যভাবে গণনা করে না; তাই সেগুলো দেখানো হচ্ছে না।\nসর্বশেষ বিশ্লেষণ: ${java.text.DateFormat.getTimeInstance().format(java.util.Date(prefs.getLong("last_frame_ms", 0L)))}"
             }
         }
         val error = prefs.getString("last_error", "") ?: ""
