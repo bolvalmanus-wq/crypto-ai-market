@@ -4,12 +4,15 @@ on:
   pull_request:
     branches:
       - main
+      - feature/candlepilot-android
+      - feature/candlepilot-accessibility-bubble
     paths:
       - "android/**"
       - ".github/workflows/candlepilot-android.yml"
   push:
     branches:
       - feature/candlepilot-android
+      - feature/candlepilot-accessibility-bubble
     paths:
       - "android/**"
       - ".github/workflows/candlepilot-android.yml"
