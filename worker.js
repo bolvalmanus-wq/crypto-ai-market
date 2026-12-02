@@ -254,7 +254,7 @@ async function runBudgetedGeminiShadowReview(env, context) {
   }
 }
 
-const INTERVALS = { "30m": 30 * 60 * 1000, "1h": 60 * 60 * 1000, "4h": 4 * 60 * 60 * 1000 };
+const INTERVALS = { "1m": 60 * 1000, "30m": 30 * 60 * 1000, "1h": 60 * 60 * 1000, "4h": 4 * 60 * 60 * 1000 };
 
 function ema(values, period) {
   const k = 2 / (period + 1); let value = values[0];
@@ -1116,7 +1116,13 @@ async function runOne(env, symbol, tf, options = {}) {
   market.timeframe = tf;
   // Check adjacent and broader 4h market structure before accepting a direction.
   const fourHour = buildFourHourContext(data);
-  if (tf === "30m") {
+  if (tf === "1m") {
+    try {
+      const thirtyMinute = analyze(data, "30m");
+      const oneHour = analyze(data, "1h");
+      market.higherTimeframe = { timeframe: "30m", signal: thirtyMinute.indicators.technicalSignal, score: thirtyMinute.indicators.technicalScore, oneHour: { signal: oneHour.indicators.technicalSignal, score: oneHour.indicators.technicalScore }, requiredSignals: [thirtyMinute.indicators.technicalSignal, oneHour.indicators.technicalSignal, fourHour.signal], fourHour };
+    } catch (_) { market.higherTimeframe = { timeframe: "30m", signal: "WAIT", oneHour: { signal: "WAIT" }, requiredSignals: ["WAIT", "WAIT", fourHour.signal], fourHour }; }
+  } else if (tf === "30m") {
     try {
       const other = analyze(data, "1h");
       market.higherTimeframe = { timeframe: "1h", signal: other.indicators.technicalSignal, score: other.indicators.technicalScore, rsi: other.indicators.rsi, ema9: other.indicators.ema9, ema21: other.indicators.ema21, requiredSignals: [other.indicators.technicalSignal, fourHour.signal], fourHour };
@@ -1152,7 +1158,7 @@ async function runOne(env, symbol, tf, options = {}) {
     advanced.agreement < 3 ? "চারটি বিশ্লেষণ দলের অন্তত তিনটি একই দিকে একমত নয়; WAIT" :
     "বাজারের অবস্থা ও সম্মিলিত স্কোরে প্রবেশের যথেষ্ট সুবিধা নেই";
   const candidate=technical.technicalSignal,higher=market.higherTimeframe||{};
-  const higherSignals=tf==="30m"?[higher.signal,higher.fourHour?.signal].filter(x=>x==="LONG"||x==="SHORT"):[higher.fourHour?.signal||higher.signal].filter(x=>x==="LONG"||x==="SHORT");
+  const higherSignals=tf==="1m"?[higher.signal,higher.oneHour?.signal,higher.fourHour?.signal].filter(x=>x==="LONG"||x==="SHORT"):tf==="30m"?[higher.signal,higher.fourHour?.signal].filter(x=>x==="LONG"||x==="SHORT"):[higher.fourHour?.signal||higher.signal].filter(x=>x==="LONG"||x==="SHORT");
   const higherSignal=higherSignals[0]||"WAIT";
   const opposite=candidate==="LONG"?"SHORT":"LONG";
   const hardRisk=candidate==="LONG"?market.riskEngine?.confirmedSupportBreakdown===true:candidate==="SHORT"?market.riskEngine?.confirmedResistanceBreakout===true:false;
@@ -1170,8 +1176,9 @@ async function runOne(env, symbol, tf, options = {}) {
   if(candidate!=="WAIT"&&(!Number.isFinite(trendStrength)||trendStrength<18)){decision="WAIT";decisionReason="ADX ১৮-এর নিচে; প্রবণতার শক্তি যথেষ্ট নয়";}
   if(candidate!=="WAIT"&&decision!=="WAIT"&&!momentumConfirmed){decision="WAIT";decisionReason="MACD ও directional movement একই দিকে নিশ্চিত নয়";}
   if(candidate!=="WAIT"&&decision!=="WAIT"&&higherSignals.includes(opposite)){decision="WAIT";decisionReason="এক বা একাধিক উচ্চতর টাইমফ্রেমে বিপরীত সংকেত; তাই ঝুঁকি এড়াতে WAIT";}
-  const needsHigherAgreement=["30m","1h"].includes(tf);
+  const needsHigherAgreement=["1m","30m","1h"].includes(tf);
   if(candidate!=="WAIT"&&decision!=="WAIT"&&needsHigherAgreement&&!higherSignals.includes(candidate)){decision="WAIT";decisionReason="উচ্চতর টাইমফ্রেমে একই দিকের সমর্থন নেই; তাই WAIT";}
+  if(tf==="1m"&&candidate!=="WAIT"&&decision!=="WAIT"&&![higher.signal,higher.oneHour?.signal].every(signal=>signal===candidate)){decision="WAIT";decisionReason="১ মিনিটের এন্ট্রির জন্য ৩০ মিনিট ও ১ ঘণ্টার উভয় দিকের সমর্থন প্রয়োজন";}
   if(candidate!=="WAIT"&&decision!=="WAIT"&&hardRisk){decision="WAIT";decisionReason="৪ ঘণ্টার কাঠামোয় বিপরীত দিকের নিশ্চিত ব্রেক; তাই WAIT";}
   let feedbackGuard={blocked:false,sampleSize:0,wrong:0,reason:null,until:null};
   if(["LONG","SHORT"].includes(decision)) {
@@ -1183,7 +1190,7 @@ async function runOne(env, symbol, tf, options = {}) {
   }
   const analysis={decision,direction:decision==="LONG"?"UPWARD":decision==="SHORT"?"DOWNWARD":"SIDEWAYS",directionalBias:candidate,
     confidenceScore:Math.min(95,Math.round(Math.abs(technical.technicalScore)*100)),
-    durationMinutes:({"30m":30,"1h":60,"4h":240}[tf]||30),reason:decisionReason,
+    durationMinutes:({"1m":1,"30m":30,"1h":60,"4h":240}[tf]||30),reason:decisionReason,
     risk:"শুধু গাণিতিক ইন্ডিকেটর-সম্মিলন; confidence হলো স্কোরের মাত্রা, লাভের সম্ভাবনা নয়। প্রবেশের আগে stop-loss ও position sizing যাচাই করুন।",dataQuality:"GOOD"};
   // Isolated V2 research path: consumes only confirmed candles and never changes legacy signals.
   // Share the same confirmed, timeframe-complete candle set with V2.
@@ -1359,7 +1366,7 @@ async function runOne(env, symbol, tf, options = {}) {
       takeProfit1:candidateTarget, takeProfit2:candidateDirection>0?candidateEntry+3*candidateStopDistance:candidateEntry-3*candidateStopDistance,
       riskReward:2, decidedAt:result.generatedAt,
       candleCloseTime:result.candleCloseTime,
-      durationMinutes:({"30m":30,"1h":60,"4h":240}[tf]||30),
+      durationMinutes:({"1m":1,"30m":30,"1h":60,"4h":240}[tf]||30),
       expectedEvaluationAt:new Date(Date.parse(result.candleCloseTime)+({"30m":30,"1h":60,"4h":240}[tf]||30)*60000).toISOString(),
       outcome:"PENDING"
     };
@@ -1396,7 +1403,7 @@ async function evaluateMaturedDecisions(env) {
   ]);
   const due = [];
   const legacyFeedbackRows = [];
-  const intervalsForRecords = {"30m":1800000,"1h":3600000,"4h":14400000};
+  const intervalsForRecords = {"1m":60000,"30m":1800000,"1h":3600000,"4h":14400000};
   for (const item of [...legacyKeys, ...v2Keys]) {
     let r;
     try { r = await env.ANALYSIS_KV.get(item.name, "json"); } catch (error) { console.error("Decision ledger read failed", {key:item.name,error:String(error)}); continue; }
@@ -1452,7 +1459,7 @@ async function evaluateMaturedDecisions(env) {
       console.error("Matured decision market data unavailable", { symbol, error: String(error) });
     }
   }));
-  const intervals = {"30m":1800000,"1h":3600000,"4h":14400000};
+  const intervals = {"1m":60000,"30m":1800000,"1h":3600000,"4h":14400000};
   for (const item of due) {
     const r = item.record, target = Date.parse(r.expectedEvaluationAt);
     const duration = intervals[r.timeframe];
@@ -1469,7 +1476,7 @@ async function evaluateMaturedDecisions(env) {
     // outcomes directly from Bybit's historical kline endpoint around the exact target.
     const tolerance = Math.max(30000, Math.min(60000, duration * 0.2));
     if (!best || bestDelta > tolerance) {
-      const bybitIntervals = {"30m":"30","1h":"60","4h":"240"};
+      const bybitIntervals = {"1m":"1","30m":"30","1h":"60","4h":"240"};
       const start = target - duration;
       const end = target + 1000;
       try {
@@ -1930,7 +1937,7 @@ export default {
         if(cached&&cached.date===date&&Number.isFinite(Date.parse(cached.generatedAt))&&Date.now()-Date.parse(cached.generatedAt)<60000)
           return Response.json(cached,{headers:{"Cache-Control":"no-store","X-Observations-Cache":"HIT"}});
         // Six exact reads replace KV list(): BTC/SOL x 30m/1h/4h.
-        const shardSpecs=["BTC","SOL"].flatMap(symbol=>["30m","1h","4h"].map(timeframe=>({symbol,timeframe,key:"observation:day:v2:"+date+":"+symbol+":"+timeframe})));
+        const shardSpecs=["BTC","SOL"].flatMap(symbol=>["1m","30m","1h","4h"].map(timeframe=>({symbol,timeframe,key:"observation:day:v2:"+date+":"+symbol+":"+timeframe})));
         let shards=await Promise.all(shardSpecs.map(async spec=>{
           try{return await env.ANALYSIS_KV.get(spec.key,"json");}
           catch(error){console.error("Daily observation shard read failed",{key:spec.key,error:String(error)});return null;}
@@ -1949,7 +1956,7 @@ export default {
             }));
             const byShard=new Map();
             for(const row of legacyRows){
-              if(!row||!["LONG","SHORT"].includes(row.decision)||!["BTC","SOL"].includes(row.symbol)||!["30m","1h","4h"].includes(row.timeframe))continue;
+              if(!row||!["LONG","SHORT"].includes(row.decision)||!["BTC","SOL"].includes(row.symbol)||!["1m","30m","1h","4h"].includes(row.timeframe))continue;
               const key="observation:day:v2:"+date+":"+row.symbol+":"+row.timeframe;
               if(!byShard.has(key))byShard.set(key,[]);
               byShard.get(key).push(row);
@@ -1993,7 +2000,7 @@ export default {
                     catch(error){console.error("30 November ledger row read failed",{key:item.name,error:String(error)});return null;}
                   }));
                   for(const row of batch){
-                    if(!row||!row.id||!["LONG","SHORT"].includes(row.decision)||!["BTC","SOL"].includes(row.symbol)||!["30m","1h","4h"].includes(row.timeframe)||!row.decidedAt)continue;
+                    if(!row||!row.id||!["LONG","SHORT"].includes(row.decision)||!["BTC","SOL"].includes(row.symbol)||!["1m","30m","1h","4h"].includes(row.timeframe)||!row.decidedAt)continue;
                     const rowDate=new Date(Date.parse(row.decidedAt)+3*3600000).toISOString().slice(0,10);
                     if(rowDate!==date)continue;
                     const key="observation:day:v2:"+date+":"+row.symbol+":"+row.timeframe;
@@ -2051,7 +2058,7 @@ export default {
           for(const symbol of ["BTC","SOL"]){
             try{
               const snapshot=await env.ANALYSIS_KV.get("latest:"+symbol,"json");
-              for(const timeframe of ["30m","1h","4h"]){
+              for(const timeframe of ["1m","30m","1h","4h"]){
                 const latest=snapshot?.[timeframe];
                 const direction=latest?.analysis?.decision;
                 if(!latest||!["LONG","SHORT"].includes(direction))continue;
@@ -2103,7 +2110,7 @@ export default {
       let body;
       try { body = await request.json(); } catch { return Response.json({ error: "Invalid request" }, { status: 400 }); }
       const { symbol, timeframe } = body || {};
-      if (!["BTC", "SOL"].includes(symbol) || !["30m", "1h", "4h"].includes(timeframe)) {
+      if (!["BTC", "SOL"].includes(symbol) || !["1m", "30m", "1h", "4h"].includes(timeframe)) {
         return Response.json({ error: "Unsupported symbol or timeframe" }, { status: 400 });
       }
       if (!env.ANALYSIS_KV) return Response.json({ error: "ANALYSIS_KV binding is missing" }, { status: 503 });
@@ -2120,7 +2127,7 @@ export default {
     if (url.pathname !== "/latest") return Response.json({ error: "Not found" }, { status: 404 });
     const symbol = url.searchParams.get("symbol");
     const timeframe = url.searchParams.get("timeframe");
-    if (!["BTC", "SOL"].includes(symbol) || !["30m", "1h", "4h"].includes(timeframe)) {
+    if (!["BTC", "SOL"].includes(symbol) || !["1m", "30m", "1h", "4h"].includes(timeframe)) {
       return Response.json({ error: "Unsupported symbol or timeframe" }, { status: 400 });
     }
     if (!env.ANALYSIS_KV) return Response.json({ error: "ANALYSIS_KV binding is missing" }, { status: 503 });
@@ -2178,6 +2185,7 @@ export default {
     }));
     const tasks = [];
     for (const symbol of ["BTC", "SOL"]) {
+      tasks.push({symbol,timeframe:"1m"});
       if (minute % 30 === 0) tasks.push({symbol,timeframe:"30m"});
       if (minute === 0) tasks.push({symbol,timeframe:"1h"});
       if (minute === 0 && scheduledDate.getUTCHours() % 4 === 0) tasks.push({symbol,timeframe:"4h"});
@@ -2190,6 +2198,7 @@ export default {
         try {
           const snapshot = await env.ANALYSIS_KV.get("latest:" + symbol, "json") || {};
           const retryFrames = [
+            { timeframe: "1m", candles: (marketDataBySymbol[symbol].candles?.["1m"] || []).filter(c => c && c.confirmed === true && Number.isFinite(c.time)).sort((a,b) => a.time - b.time), interval: INTERVALS["1m"] },
             { timeframe: "30m", candles: buildThirtyMinuteCandles(marketDataBySymbol[symbol]), interval: INTERVALS["30m"] },
             { timeframe: "1h", candles: (marketDataBySymbol[symbol].candles?.["1h"] || []).filter(c => c && c.confirmed === true && Number.isFinite(c.time)).sort((a,b) => a.time - b.time), interval: INTERVALS["1h"] },
             { timeframe: "4h", candles: buildFourHourCandles(marketDataBySymbol[symbol]), interval: INTERVALS["4h"] }
