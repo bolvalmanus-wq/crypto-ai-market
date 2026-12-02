@@ -1,7 +1,10 @@
 package com.pockethelper.local
 
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
@@ -14,57 +17,57 @@ import android.widget.TextView
 class FloatingService : Service() {
     private var window: WindowManager? = null
     private var bubble: TextView? = null
+    private val updates = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) { refreshBubble() }
+    }
 
     override fun onCreate() {
         super.onCreate()
-        if (!Settings.canDrawOverlays(this)) {
-            stopSelf()
-            return
-        }
+        if (!Settings.canDrawOverlays(this)) { stopSelf(); return }
         try {
             window = getSystemService(WINDOW_SERVICE) as WindowManager
             bubble = TextView(this).apply {
-                text = "AI\nWAIT"
-                textSize = 12f
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER
-                setBackgroundColor(Color.rgb(36, 92, 170))
-                setPadding(18, 12, 18, 12)
-                setOnClickListener { text = "WAIT\nAI inactive" }
+                textSize = 13f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                setBackgroundColor(Color.rgb(36, 92, 170)); setPadding(16, 12, 16, 12)
+                setOnClickListener {
+                    val open = Intent(this@FloatingService, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    startActivity(open)
+                }
             }
-            val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            } else {
-                @Suppress("DEPRECATION")
-                WindowManager.LayoutParams.TYPE_PHONE
-            }
-            val params = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                type,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT
-            )
-            params.gravity = Gravity.TOP or Gravity.END
-            params.x = 24
-            params.y = 220
+            val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+            val params = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT, type,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT)
+            params.gravity = Gravity.TOP or Gravity.END; params.x = 24; params.y = 220
             window?.addView(bubble, params)
-        } catch (e: Exception) {
-            stopSelf()
-        }
+            val filter = IntentFilter(CaptureService.ACTION_ANALYSIS)
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(updates, filter, Context.RECEIVER_NOT_EXPORTED)
+            else @Suppress("DEPRECATION") registerReceiver(updates, filter)
+            refreshBubble()
+        } catch (_: Exception) { stopSelf() }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int =
-        START_NOT_STICKY
+    private fun refreshBubble() {
+        val raw = getSharedPreferences("capture", MODE_PRIVATE).getString("last_result", null)
+        val signal = raw?.substringBefore("|") ?: "WAIT"
+        bubble?.text = "POCKET\n$signal"
+        bubble?.setBackgroundColor(when (signal) {
+            "CALL" -> Color.rgb(20, 125, 75)
+            "PUT" -> Color.rgb(170, 45, 50)
+            else -> Color.rgb(75, 83, 100)
+        })
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
 
     override fun onDestroy() {
-        if (bubble?.isAttachedToWindow == true) {
-            window?.removeView(bubble)
-        }
+        try { unregisterReceiver(updates) } catch (_: Exception) {}
+        if (bubble?.isAttachedToWindow == true) window?.removeView(bubble)
         bubble = null
         super.onDestroy()
     }
-
-    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onBind(intent: Intent?) = null
 }
