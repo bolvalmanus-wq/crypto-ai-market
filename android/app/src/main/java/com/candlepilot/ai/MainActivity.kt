@@ -158,6 +158,7 @@ class MainActivity : ComponentActivity() {
                                 ) { Text(if (timeframe.value == 120_000L) "✓ 2 মিনিট" else "2 মিনিট") }
                             }
                             Spacer(Modifier.height(10.dp))
+                            OutlinedButton(onClick = { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("ফ্লোটিং AI বাটন চালু করতে Accessibility Settings") }
                             Button(onClick = { requestCapture() }, modifier = Modifier.fillMaxWidth()) { Text("ভাসমান উইন্ডো চালু করুন") }
                             Spacer(Modifier.height(24.dp))
                             Text("বিশ্লেষণ ও ট্রেড রেকর্ড", style = MaterialTheme.typography.titleLarge)
