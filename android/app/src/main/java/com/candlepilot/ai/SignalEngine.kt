@@ -30,11 +30,12 @@ data class Signal(
 object SignalEngine {
     // Use the visible chart history; EMA50 is provisional when fewer than 50 samples exist.
     private const val REQUIRED_CANDLES = 30
+    private const val MIN_PRICE_ACTION_CANDLES = 3
     private const val DEFAULT_TIMEFRAME_MS = 60_000L
 
     fun evaluate(candles: List<Candle>, timeframeMillis: Long = DEFAULT_TIMEFRAME_MS): Signal {
         if (timeframeMillis <= 0L) return wait("টাইমফ্রেম সঠিক নয়।")
-        if (candles.size < REQUIRED_CANDLES) return wait("EMA50 যাচাইয়ের জন্য কমপক্ষে ৩০টি ধারাবাহিক ক্যান্ডেল দরকার।")
+        if (candles.size < MIN_PRICE_ACTION_CANDLES) return wait("কমপক্ষে ৩টি দৃশ্যমান ক্যান্ডেল শনাক্ত করতে হবে।")
 
         // Validate the full supplied sequence; don't hide gaps by truncating the input.
         val sample = candles
@@ -46,6 +47,8 @@ object SignalEngine {
         if (sample.zipWithNext().any { (a, b) -> b.timestampMillis - a.timestampMillis != timeframeMillis }) {
             return wait("ক্যান্ডেলের সময়ে বিরতি বা ডুপ্লিকেট আছে।")
         }
+
+        if (sample.size < REQUIRED_CANDLES) return evaluateVisiblePriceAction(sample)
 
         val closes = sample.map { it.close }
         val last = sample.last()
@@ -129,6 +132,38 @@ object SignalEngine {
                 )
             }
         }
+    }
+
+    /**
+     * Small-window mode for zoomed charts. Uses visible price action only; it does not
+     * fabricate EMA/RSI/MACD values when their warm-up history is unavailable.
+     */
+    private fun evaluateVisiblePriceAction(sample: List<Candle>): Signal {
+        val recent = sample.takeLast(3)
+        val previous = recent[recent.lastIndex - 1]
+        val last = recent.last()
+        val body = abs(last.close - last.open).coerceAtLeast(1e-12)
+        val lowerWick = min(last.open, last.close) - last.low
+        val upperWick = last.high - max(last.open, last.close)
+        var up = recent.count { it.close > it.open }
+        var down = recent.count { it.close < it.open }
+        if (last.close > previous.close) up++ else if (last.close < previous.close) down++
+        if (last.close > previous.high) up += 2
+        if (last.close < previous.low) down += 2
+        if (lowerWick >= body * 1.5) up++
+        if (upperWick >= body * 1.5) down++
+        val direction = when {
+            up > down -> Direction.UP
+            down > up -> Direction.DOWN
+            last.close >= last.open -> Direction.UP
+            else -> Direction.DOWN
+        }
+        val label = if (direction == Direction.UP) "LONG ↑" else "SHORT ↓"
+        return Signal(
+            direction,
+            "LOW CONFIDENCE • দৃশ্যমান ${sample.size}টি ক্যান্ডেলের price action: $label • EMA/RSI/MACD/ADX-এর জন্য অতীত ডেটা অপর্যাপ্ত (UP $up / DOWN $down)।",
+            max(up, down)
+        )
     }
 
     private data class Dmi(val adx: Double, val plusDi: Double, val minusDi: Double)
