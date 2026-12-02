@@ -76,7 +76,7 @@ class MainActivity : Activity() {
         root.addView(button("CALL/PUT ব্যর্থ হয়েছে") { recordOutcome(false) })
         stats = text("", 14f)
         root.addView(stats)
-        root.addView(text("ক্যাপচার চললে অ্যাপ প্রতি ডিভাইস-মিনিটের ৪০তম সেকেন্ডে স্ক্রিন বিশ্লেষণ শুরু করবে; এটি ব্রোকারের ক্যান্ডেল-ঘড়ির সঙ্গে মিলেছে কি না Demo-তে যাচাই করুন। Vision AI স্ক্রিনশট দেখে অনুমান করে; ৭০–৮০% নির্ভুলতার নিশ্চয়তা নেই। OTC-র কোনো আলাদা broker feed নেই। ফলাফল বর্তমানে ম্যানুয়ালি নিশ্চিত করতে হবে।", 12f, Color.LTGRAY))
+        root.addView(text("ক্যাপচার চললে অ্যাপ প্রতি ডিভাইস-মিনিটের ২০তম সেকেন্ডে বিশ্লেষণ শুরু করবে, যাতে AI-এর উত্তর নতুন ক্যান্ডেলের আগে আসার জন্য বেশি সময় পায়। ৮ সেকেন্ডে স্ক্রিন ফ্রেম না এলে ক্যাপচার-ত্রুটি দেখাবে। এটি ব্রোকারের ক্যান্ডেল-ঘড়ির সঙ্গে মিলেছে কি না Demo-তে যাচাই করুন। Vision AI স্ক্রিনশট দেখে অনুমান করে; ৭০–৮০% নির্ভুলতার নিশ্চয়তা নেই। OTC-র কোনো আলাদা broker feed নেই। ফলাফল বর্তমানে ম্যানুয়ালি নিশ্চিত করতে হবে।", 12f, Color.LTGRAY))
         setContentView(ScrollView(this).apply { addView(root) })
         refreshDashboard()
     }
@@ -162,7 +162,7 @@ class MainActivity : Activity() {
             }
         }
         val error = prefs.getString("last_error", "") ?: ""
-        if (error.isNotBlank()) status.text = "ক্যাপচার/বিশ্লেষণ সমস্যা: $error"
+        if (error.isNotBlank()) status.text = if (prefs.getString("analysis_state", "") == "ERROR") "ক্যাপচার/বিশ্লেষণ সমস্যা: $error" else "সর্বশেষ WAIT-এর কারণ: $error"
         else if (prefs.getLong("last_capture_ms", 0L) > 0) status.text = "স্ক্রিন ফ্রেম বিশ্লেষণ চলছে।"
         val wins = prefs.getInt("wins", 0); val losses = prefs.getInt("losses", 0)
         stats.text = "ম্যানুয়াল ট্রেড ফলাফল: জয় $wins  •  হার $losses  •  মোট ${wins + losses}\n\n" + SignalHistory.summary(prefs)
