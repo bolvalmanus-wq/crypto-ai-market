@@ -8,6 +8,8 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+private const val MIN_ADAPTIVE_SAMPLE = 30
+
 data class DailyStats(
     val decisions: Int = 0,
     val correct: Int = 0,
@@ -189,6 +191,5 @@ class SignalStatsStore(context: Context) {
     companion object {
         private const val KEY_ROWS = "signal_rows"
         private const val MAX_ROWS = 5_000
-        private const val MIN_ADAPTIVE_SAMPLE = 30
     }
 }
