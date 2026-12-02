@@ -169,25 +169,15 @@ class MainActivity : Activity() {
     }
 
     private fun recordOutcome(win: Boolean) {
-        val raw = prefs.getString("last_result", null)
-        val p = raw?.split("|")
-        if (p == null || p.isEmpty() || p[0] == "WAIT") {
-            status.text = "WAIT সিগন্যালের জন্য জয়/হার রেকর্ড করা যাবে না।"
+        val settledAt = SignalHistory.settleMatured(prefs, win, System.currentTimeMillis())
+        if (settledAt == null) {
+            status.text = "এক মিনিট আগে দেওয়া কোনো অমীমাংসিত সিগন্যাল পাওয়া যায়নি। পরের ক্যান্ডেল শেষ হলে ফলাফল দিন।"
             return
         }
-        val stamp = prefs.getLong("signal_since_ms", 0L)
-        if (System.currentTimeMillis() - stamp < 60_000L) {
-            status.text = "CALL/PUT সিগন্যাল অন্তত ১ মিনিট স্থির থাকার পর ফলাফল নথিভুক্ত করুন।"
-            return
-        }
-        if (prefs.getLong("recorded_stamp", 0L) == stamp) {
-            status.text = "এই সিগন্যালের ফলাফল আগেই রেকর্ড করা হয়েছে।"
-            return
-        }
-        prefs.edit().putInt(if (win) "wins" else "losses",
-            prefs.getInt(if (win) "wins" else "losses", 0) + 1)
-            .putLong("recorded_stamp", stamp).apply()
-        status.text = if (settled) "ফলাফল হিস্ট্রিতে সংরক্ষণ হয়েছে।" else "মোট ফলাফল সংরক্ষণ হয়েছে; সংশ্লিষ্ট সিগন্যালের রেকর্ড মেলেনি।"
+        val key = if (win) "wins" else "losses"
+        prefs.edit().putInt(key, prefs.getInt(key, 0) + 1).apply()
+        status.text = "এক মিনিট আগের সিগন্যালের ফলাফল হিস্ট্রিতে সংরক্ষণ হয়েছে।"
         refreshDashboard()
     }
+
 }
