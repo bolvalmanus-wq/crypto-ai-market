@@ -152,7 +152,7 @@ class MainActivity : ComponentActivity() {
                             )
                             OutlinedTextField(
                                 value = stakeUsd.value,
-                                onValueChange = { value -> if (value.isEmpty() || value.matches(Regex("^\\\\d{0,7}(\\\\.\\\\d{0,2})?$"))) { stakeUsd.value = value; prefs.edit().putString(OverlayService.KEY_STAKE_USD, value).apply() } },
+                                onValueChange = { value -> if (value.isEmpty() || value.matches(Regex("^\\d{0,7}(\\.\\d{0,2})?$"))) { stakeUsd.value = value; prefs.edit().putString(OverlayService.KEY_STAKE_USD, value).apply() } },
                                 label = { Text("প্রতি ট্রেডের পরিমাণ (USD)") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
