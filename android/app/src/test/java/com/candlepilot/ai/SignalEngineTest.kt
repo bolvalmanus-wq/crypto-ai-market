@@ -1,40 +1,51 @@
 package com.candlepilot.ai
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class SignalEngineTest {
+    private fun risingCandles(count: Int): List<Candle> =
+        (0 until count).map { i ->
+            val close = 1.0 + i * 0.002
+            Candle(close - 0.001, close + 0.001, close - 0.002, close, i * 60_000L)
+        }
+
     @Test
     fun insufficientHistoryAlwaysWaits() {
-        val candles = (0 until 19).map { i ->
-            Candle(1.0, 1.1, 0.9, 1.0 + i * 0.001, i * 60_000L)
-        }
-        assertEquals(Direction.WAIT, SignalEngine.evaluate(candles).direction)
+        assertEquals(Direction.WAIT, SignalEngine.evaluate(risingCandles(49)).direction)
+    }
+
+    @Test
+    fun fullEma50HistoryCanBeEvaluated() {
+        assertNotEquals(Direction.WAIT, SignalEngine.evaluate(risingCandles(60)).direction)
     }
 
     @Test
     fun malformedOhlcAlwaysWaits() {
-        val candles = (0 until 20).map { i ->
-            Candle(1.0, 0.8, 0.9, 1.0, i * 60_000L)
-        }
+        val candles = risingCandles(50).toMutableList()
+        candles[25] = Candle(1.0, 0.8, 0.9, 1.0, 25 * 60_000L)
         assertEquals(Direction.WAIT, SignalEngine.evaluate(candles).direction)
     }
 
     @Test
     fun candleTimeGapAlwaysWaits() {
-        val candles = (0 until 20).map { i ->
-            val timestamp = if (i == 10) i * 60_000L + 1_000L else i * 60_000L
-            Candle(1.0, 1.01, 0.99, 1.0, timestamp)
-        }
+        val candles = risingCandles(50).toMutableList()
+        candles[25] = candles[25].copy(timestampMillis = 25 * 60_000L + 1_000L)
+        assertEquals(Direction.WAIT, SignalEngine.evaluate(candles).direction)
+    }
+
+    @Test
+    fun duplicateTimestampAlwaysWaits() {
+        val candles = risingCandles(50).toMutableList()
+        candles[25] = candles[25].copy(timestampMillis = candles[24].timestampMillis)
         assertEquals(Direction.WAIT, SignalEngine.evaluate(candles).direction)
     }
 
     @Test
     fun nonPositivePricesAlwaysWait() {
-        val candles = (0 until 20).map { i ->
-            Candle(0.0, 1.0, 0.0, 0.5, i * 60_000L)
-        }
+        val candles = risingCandles(50).toMutableList()
+        candles[25] = Candle(0.0, 1.0, 0.0, 0.5, 25 * 60_000L)
         assertEquals(Direction.WAIT, SignalEngine.evaluate(candles).direction)
     }
 }
-
