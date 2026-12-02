@@ -1,8 +1,5 @@
 name: CandlePilot Floating AI
 on:
-  push:
-    branches: [feature/candlepilot-clean-room]
-    paths: ['candlepilot-floating-ai/**', '.github/workflows/candlepilot-floating-ai.yml']
   pull_request:
     paths: ['candlepilot-floating-ai/**', '.github/workflows/candlepilot-floating-ai.yml']
   workflow_dispatch:
