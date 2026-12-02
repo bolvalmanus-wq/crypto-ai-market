@@ -78,11 +78,17 @@ class CaptureService : Service() {
                     val result = ChartAnalyzer.analyze(frame)
                     frame.recycle()
                     lastAnalysis = now
-                    getSharedPreferences("capture", MODE_PRIVATE).edit()
+                    val store = getSharedPreferences("capture", MODE_PRIVATE)
+                    val previousSignal = store.getString("last_result", null)?.substringBefore("|")
+                    val edit = store.edit()
                         .putLong("last_capture_ms", now)
+                        .putLong("last_frame_ms", now)
                         .putString("last_result", result.encode())
                         .putString("last_error", "")
-                        .apply()
+                    if (previousSignal != result.signal || store.getLong("signal_since_ms", 0L) == 0L) {
+                        edit.putLong("signal_since_ms", now)
+                    }
+                    edit.apply()
                     sendBroadcast(Intent(ACTION_ANALYSIS).setPackage(packageName))
                 } catch (e: Exception) {
                     getSharedPreferences("capture", MODE_PRIVATE).edit()
