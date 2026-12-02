@@ -1,127 +1,182 @@
 package com.pockethelper.local
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.graphics.Color
-import android.view.ViewGroup
+import android.view.Gravity
+import android.widget.*
 
 class MainActivity : Activity() {
     private val requestCapture = 4102
     private lateinit var status: TextView
+    private lateinit var signal: TextView
+    private lateinit var details: TextView
+    private lateinit var stats: TextView
+    private lateinit var market: Spinner
     private var waitingForOverlaySettings = false
+    private val prefs by lazy { getSharedPreferences("capture", MODE_PRIVATE) }
+
+    private val analysisReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) { refreshDashboard() }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 36, 28, 24)
-            setBackgroundColor(Color.rgb(12, 20, 34))
+            setPadding(22, 24, 22, 24)
+            setBackgroundColor(Color.rgb(10, 17, 29))
         }
-        fun label(text: String, size: Float = 16f) = TextView(this).apply {
-            this.text = text
-            textSize = size
-            setTextColor(Color.WHITE)
-            setPadding(0, 12, 0, 12)
-        }
+        fun text(value: String, size: Float = 15f, color: Int = Color.WHITE) =
+            TextView(this).apply { text = value; textSize = size; setTextColor(color); setPadding(0, 7, 0, 7) }
+        fun button(value: String, action: () -> Unit) =
+            Button(this).apply { text = value; setOnClickListener { action() } }
 
-        root.addView(label("Pocket Option Helper", 24f))
-        root.addView(label("Local screen-capture prototype • No automatic trades"))
-        status = label("প্রথমে স্ক্রিন ক্যাপচারের অনুমতি দিন।", 14f)
-        root.addView(status)
-
-        root.addView(Button(this).apply {
-            text = "স্ক্রিন ক্যাপচার চালু করুন"
-            setOnClickListener {
-                try {
-                    val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                    status.text = "Android-এর স্ক্রিন শেয়ার অনুমতির বার্তা এলে Start now চাপুন।"
-                    startActivityForResult(manager.createScreenCaptureIntent(), requestCapture)
-                } catch (e: Exception) {
-                    status.text = "স্ক্রিন ক্যাপচার চালু করা যায়নি: ${e.message ?: "অজানা সমস্যা"}"
-                }
+        root.addView(text("POCKET OPTION • LOCAL ANALYZER", 21f))
+        root.addView(text("অফলাইন চার্ট পর্যবেক্ষণ | অটো-ট্রেড নেই", 13f, Color.LTGRAY))
+        root.addView(text("মার্কেট ধরন", 14f))
+        market = Spinner(this)
+        market.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
+            listOf("Normal Market", "OTC Market"))
+        market.setSelection(prefs.getInt("market_mode", 0))
+        market.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                prefs.edit().putInt("market_mode", position).apply()
+                refreshDashboard()
             }
+        }
+        root.addView(market)
+        root.addView(text("চার্ট টাইমফ্রেম: ১ মিনিট  •  ফলাফল পর্যবেক্ষণ: ১ মিনিট", 13f, Color.LTGRAY))
+        root.addView(button("১. স্ক্রিন ক্যাপচার ও বিশ্লেষণ চালু করুন") { requestCapture() })
+        root.addView(button("২. Floating button চালু করুন") { requestOverlayPermissionOrStart() })
+        root.addView(button("স্ক্রিন বিশ্লেষণ বন্ধ করুন") {
+            stopService(Intent(this, CaptureService::class.java))
+            status.text = "স্ক্রিন বিশ্লেষণ বন্ধ করা হয়েছে।"
         })
+        root.addView(text("সর্বশেষ বিশ্লেষণ", 17f))
+        signal = text("WAIT", 30f, Color.YELLOW)
+        signal.gravity = Gravity.CENTER
+        root.addView(signal)
+        details = text("এখনো কোনো চার্ট ফ্রেম পাওয়া যায়নি।", 14f, Color.LTGRAY)
+        root.addView(details)
+        status = text("প্রথমে স্ক্রিন ক্যাপচার চালু করুন।", 13f, Color.CYAN)
+        root.addView(status)
+        root.addView(text("১ মিনিট পর ফলাফল নথিভুক্ত করুন", 16f))
+        root.addView(button("CALL/PUT সফল হয়েছে") { recordOutcome(true) })
+        root.addView(button("CALL/PUT ব্যর্থ হয়েছে") { recordOutcome(false) })
+        stats = text("", 14f)
+        root.addView(stats)
+        root.addView(text("সতর্কতা: এটি পরীক্ষামূলক পিক্সেল-ভিত্তিক ক্যান্ডেল অনুমান ও RSI/EMA নিয়ম। এটি প্রশিক্ষিত AI নয়, সিগন্যাল নিশ্চিত নয়। WAIT-কে অগ্রাধিকার দিন; বাস্তব অর্থ ঝুঁকিতে ফেলবেন না।", 12f, Color.LTGRAY))
+        setContentView(ScrollView(this).apply { addView(root) })
+        refreshDashboard()
+    }
 
-        root.addView(Button(this).apply {
-            text = "Floating button চালু করুন"
-            setOnClickListener { requestOverlayPermissionOrStart() }
-        })
+    override fun onStart() {
+        super.onStart()
+        val filter = IntentFilter(CaptureService.ACTION_ANALYSIS)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(analysisReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("DEPRECATION") registerReceiver(analysisReceiver, filter)
+    }
+    override fun onStop() {
+        try { unregisterReceiver(analysisReceiver) } catch (_: Exception) {}
+        super.onStop()
+    }
 
-        root.addView(label(
-            "সতর্কতা: এই প্রাথমিক সংস্করণে চার্টের AI/indicator বিশ্লেষণ সক্রিয় নয়; ফলাফল WAIT। বাস্তব ট্রেডিং সিদ্ধান্ত হিসেবে ব্যবহার করবেন না.",
-            13f
-        ))
-        setContentView(root)
+    private fun requestCapture() {
+        try {
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            status.text = "Android-এর অনুমতি পপ-আপে Start now চাপুন।"
+            startActivityForResult(manager.createScreenCaptureIntent(), requestCapture)
+        } catch (e: Exception) { status.text = "ক্যাপচার অনুমতি খোলা যায়নি: ${e.message}" }
     }
 
     private fun requestOverlayPermissionOrStart() {
-        if (Settings.canDrawOverlays(this)) {
-            startFloatingOverlay()
-            return
-        }
+        if (Settings.canDrawOverlays(this)) { startFloatingOverlay(); return }
         waitingForOverlaySettings = true
-        status.text = "‘Display over other apps’ পাতায় Pocket Option Helper নির্বাচন করে Allow করুন, তারপর Back দিয়ে এখানে ফিরুন।"
+        status.text = "Pocket Option Helper নির্বাচন করে Allow দিন, তারপর Back চাপুন।"
         try {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")
-            )
-            startActivity(intent)
-        } catch (e: Exception) {
-            waitingForOverlaySettings = false
-            status.text = "Overlay সেটিংস খোলা যায়নি: ${e.message ?: "অজানা সমস্যা"}"
-        }
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (e: Exception) { waitingForOverlaySettings = false; status.text = "Overlay সেটিংস খোলা যায়নি: ${e.message}" }
     }
-
     override fun onResume() {
         super.onResume()
         if (waitingForOverlaySettings) {
             waitingForOverlaySettings = false
-            if (Settings.canDrawOverlays(this)) {
-                startFloatingOverlay()
-            } else {
-                status.text = "Overlay অনুমতি পাওয়া যায়নি। সেটিংসে Pocket Option Helper-এর জন্য Allow চালু করে আবার চেষ্টা করুন।"
-            }
+            if (Settings.canDrawOverlays(this)) startFloatingOverlay()
+            else status.text = "Overlay অনুমতি চালু হয়নি। সেটিংসে Allow দিন।"
         }
+        refreshDashboard()
     }
-
     private fun startFloatingOverlay() {
-        if (!Settings.canDrawOverlays(this)) {
-            status.text = "Android এখনো Overlay অনুমতি দেয়নি।"
-            return
-        }
+        if (!Settings.canDrawOverlays(this)) { status.text = "Overlay permission নেই।"; return }
         try {
             startService(Intent(this, FloatingService::class.java))
-            status.text = "Floating button চালু হয়েছে। স্ক্রিনের ডান পাশে AI WAIT বাটন দেখুন।"
-        } catch (e: Exception) {
-            status.text = "Floating button চালু করা যায়নি: ${e.message ?: "অজানা সমস্যা"}"
-        }
+            status.text = "Floating বাটন চালু হয়েছে।"
+        } catch (e: Exception) { status.text = "Floating বাটন চালু হয়নি: ${e.message}" }
     }
 
-    @Deprecated("Deprecated in Android but retained for broad device compatibility")
+    @Deprecated("MediaProjection permission activity result")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == requestCapture) {
+        if (requestCode == this.requestCapture) {
             if (resultCode == RESULT_OK && data != null) {
                 try {
                     val service = Intent(this, CaptureService::class.java)
-                        .putExtra("resultCode", resultCode)
-                        .putExtra("data", data)
-                    startForegroundService(service)
-                    status.text = "স্ক্রিন ক্যাপচার অনুমোদিত; ক্যাপচার সার্ভিস চালু করার অনুরোধ পাঠানো হয়েছে।"
-                } catch (e: Exception) {
-                    status.text = "ক্যাপচার সার্ভিস চালু হয়নি: ${e.message ?: "অজানা সমস্যা"}"
-                }
-            } else {
-                status.text = "স্ক্রিন ক্যাপচার অনুমতি দেওয়া হয়নি। Android-এর বার্তায় Start now নির্বাচন করুন।"
+                        .putExtra("resultCode", resultCode).putExtra("data", data)
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
+                    status.text = "ক্যাপচার সার্ভিস শুরু হয়েছে। চার্ট স্ক্রিন সামনে রাখুন।"
+                } catch (e: Exception) { status.text = "ক্যাপচার সার্ভিস ব্যর্থ: ${e.message}" }
+            } else status.text = "স্ক্রিন ক্যাপচার অনুমতি বাতিল হয়েছে।"
+        }
+    }
+
+    private fun refreshDashboard() {
+        val raw = prefs.getString("last_result", null)
+        if (raw != null) {
+            val p = raw.split("|")
+            if (p.size >= 8) {
+                signal.text = p[0]
+                signal.setTextColor(when (p[0]) { "CALL" -> Color.GREEN; "PUT" -> Color.RED; else -> Color.YELLOW })
+                val mode = if (prefs.getInt("market_mode", 0) == 1) "OTC" else "Normal"
+                details.text = "মার্কেট: $mode\nশনাক্ত ক্যান্ডেল: ${p[2]}\nআনুমানিক confidence: ${p[1]}%\nRSI(14): ${p[3]}\nEMA(5): ${p[4]}  •  EMA(12): ${p[5]}\nট্রেন্ড: ${p[6]}\n${p[7]}\nসর্বশেষ ফ্রেম: ${prefs.getLong("last_capture_ms", 0L)}"
             }
         }
+        val error = prefs.getString("last_error", "") ?: ""
+        if (error.isNotBlank()) status.text = "ক্যাপচার/বিশ্লেষণ সমস্যা: $error"
+        else if (prefs.getLong("last_capture_ms", 0L) > 0) status.text = "স্ক্রিন ফ্রেম বিশ্লেষণ চলছে।"
+        val wins = prefs.getInt("wins", 0); val losses = prefs.getInt("losses", 0)
+        stats.text = "ফলাফল রেকর্ড: জয় $wins  •  হার $losses  •  মোট ${wins + losses}"
+    }
+
+    private fun recordOutcome(win: Boolean) {
+        val raw = prefs.getString("last_result", null)
+        val p = raw?.split("|")
+        if (p == null || p.isEmpty() || p[0] == "WAIT") {
+            status.text = "WAIT সিগন্যালের জন্য জয়/হার রেকর্ড করা যাবে না।"
+            return
+        }
+        val stamp = prefs.getLong("last_capture_ms", 0L)
+        if (System.currentTimeMillis() - stamp < 60_000L) {
+            status.text = "সিগন্যালের ১ মিনিট পূর্ণ হওয়ার পর ফলাফল নথিভুক্ত করুন।"
+            return
+        }
+        if (prefs.getLong("recorded_stamp", 0L) == stamp) {
+            status.text = "এই সিগন্যালের ফলাফল আগেই রেকর্ড করা হয়েছে।"
+            return
+        }
+        prefs.edit().putInt(if (win) "wins" else "losses",
+            prefs.getInt(if (win) "wins" else "losses", 0) + 1)
+            .putLong("recorded_stamp", stamp).apply()
+        status.text = "ফলাফল সংরক্ষণ হয়েছে।"
+        refreshDashboard()
     }
 }
