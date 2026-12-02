@@ -33,7 +33,9 @@ class CaptureService : Service() {
     private val candleTimer = object : Runnable {
         override fun run() {
             analysisRequested = true
-            getSharedPreferences("capture", MODE_PRIVATE).edit()
+            val store = getSharedPreferences("capture", MODE_PRIVATE)
+            val targetStart = ((System.currentTimeMillis() / 60_000L) + 1L) * 60_000L
+            store.edit().putLong("scheduled_target_ms", targetStart)
                 .putString("analysis_state", "ANALYZING").apply()
             sendBroadcast(Intent(ACTION_ANALYSIS).setPackage(packageName))
             candleTimerHandler.postDelayed(this, 60_000L)
@@ -59,6 +61,7 @@ class CaptureService : Service() {
                 lastAnalysis = 0L
                 analysisRequested = true
                 getSharedPreferences("capture", MODE_PRIVATE).edit()
+                    .putLong("scheduled_target_ms", 0L)
                     .putString("analysis_state", "ANALYZING").apply()
                 sendBroadcast(Intent(ACTION_ANALYSIS).setPackage(packageName))
             }
@@ -121,7 +124,7 @@ class CaptureService : Service() {
                     padded.recycle()
                     val marketMode = if (getSharedPreferences("capture", MODE_PRIVATE).getInt("market_mode", 0) == 1) "OTC" else "NORMAL"
                     image.close()
-                    val result = try { AiChartAnalyzer.analyze(frame, marketMode) }
+                    val analyzed = try { AiChartAnalyzer.analyze(frame, marketMode) }
                         catch (aiError: Exception) {
                             ChartResult("WAIT", 0, 0, 50.0, 0.0, 0.0, "অজানা",
                                 "AI বিশ্লেষণ ব্যর্থ: " + (aiError.message ?: "নেটওয়ার্ক সমস্যা"))
@@ -129,6 +132,11 @@ class CaptureService : Service() {
                     frame.recycle()
                     lastAnalysis = now
                     val store = getSharedPreferences("capture", MODE_PRIVATE)
+                    val targetStart = store.getLong("scheduled_target_ms", 0L)
+                    val result = if (targetStart > 0L && System.currentTimeMillis() >= targetStart) {
+                        ChartResult("WAIT", 0, 0, 50.0, 0.0, 0.0, "অজানা",
+                            "AI উত্তর নতুন ১ মিনিটের ক্যান্ডেল শুরু হওয়ার পরে এসেছে; এই সিগন্যাল সময়মতো নয়।")
+                    } else analyzed
                     val previousSignal = store.getString("last_result", null)?.substringBefore("|")
                     val edit = store.edit()
                         .putLong("last_capture_ms", now)
