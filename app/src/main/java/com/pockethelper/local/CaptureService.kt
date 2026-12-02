@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -15,6 +16,7 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
 
 class CaptureService : Service() {
@@ -22,98 +24,75 @@ class CaptureService : Service() {
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
     private var projectionCallback: MediaProjection.Callback? = null
+    private var worker: HandlerThread? = null
+    private var lastAnalysis = 0L
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val channel = "capture_status"
-        val manager = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(channel, "Screen capture", NotificationManager.IMPORTANCE_LOW)
-            )
-        }
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, channel)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }.setContentTitle("Pocket Option Helper")
-            .setContentText("Screen capture permission active")
-            .setSmallIcon(android.R.drawable.ic_menu_camera)
-            .build()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(9, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        } else {
-            startForeground(9, notification)
-        }
+        val nm = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(
+            NotificationChannel(channel, "Screen capture", NotificationManager.IMPORTANCE_LOW))
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channel)
+            else Notification.Builder(this)
+        val notification = builder.setContentTitle("Pocket Option Helper")
+            .setContentText("স্ক্রিন বিশ্লেষণ চালু আছে")
+            .setSmallIcon(android.R.drawable.ic_menu_camera).build()
+        if (Build.VERSION.SDK_INT >= 29) startForeground(9, notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        else startForeground(9, notification)
 
         if (projection != null) return START_NOT_STICKY
-
-        val code = intent?.getIntExtra("resultCode", Activity.RESULT_CANCELED)
-            ?: Activity.RESULT_CANCELED
-        val data: Intent? = if (Build.VERSION.SDK_INT >= 33) {
-            intent?.getParcelableExtra("data", Intent::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent?.getParcelableExtra("data")
-        }
-
-        if (data == null || code != Activity.RESULT_OK) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
+        val code = intent?.getIntExtra("resultCode", Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
+        val data: Intent? = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra("data", Intent::class.java)
+            else @Suppress("DEPRECATION") intent?.getParcelableExtra("data")
+        if (data == null || code != Activity.RESULT_OK) { stopSelf(); return START_NOT_STICKY }
 
         try {
             val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = mgr.getMediaProjection(code, data)
-            val metrics = resources.displayMetrics
-            reader = ImageReader.newInstance(
-                metrics.widthPixels,
-                metrics.heightPixels,
-                PixelFormat.RGBA_8888,
-                2
-            )
+            val dm = resources.displayMetrics
+            worker = HandlerThread("PocketChartAnalyzer").also { it.start() }
+            val handler = Handler(worker!!.looper)
+            reader = ImageReader.newInstance(dm.widthPixels, dm.heightPixels, PixelFormat.RGBA_8888, 3)
             projectionCallback = object : MediaProjection.Callback() {
-                override fun onStop() {
-                    stopSelf()
-                }
+                override fun onStop() { stopSelf() }
             }
-            projection?.registerCallback(projectionCallback!!, Handler(mainLooper))
-            display = projection?.createVirtualDisplay(
-                "PocketHelperCapture",
-                metrics.widthPixels,
-                metrics.heightPixels,
-                metrics.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                reader?.surface,
-                null,
-                Handler(mainLooper)
-            )
-            reader?.setOnImageAvailableListener({ source ->
+            projection!!.registerCallback(projectionCallback!!, handler)
+            display = projection!!.createVirtualDisplay("PocketHelperCapture",
+                dm.widthPixels, dm.heightPixels, dm.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader!!.surface, null, handler)
+            reader!!.setOnImageAvailableListener({ source ->
+                val now = System.currentTimeMillis()
+                if (now - lastAnalysis < 2500) {
+                    source.acquireLatestImage()?.close()
+                    return@setOnImageAvailableListener
+                }
                 val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
                 try {
                     val plane = image.planes[0]
                     val paddedWidth = plane.rowStride / plane.pixelStride
-                    val padded = android.graphics.Bitmap.createBitmap(
-                        paddedWidth, image.height, android.graphics.Bitmap.Config.ARGB_8888
-                    )
+                    val padded = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
                     padded.copyPixelsFromBuffer(plane.buffer)
-                    val cropped = android.graphics.Bitmap.createBitmap(
-                        padded, 0, 0, metrics.widthPixels, metrics.heightPixels
-                    )
-                    getSharedPreferences("capture", MODE_PRIVATE).edit()
-                        .putLong("last_capture_ms", System.currentTimeMillis())
-                        .apply()
-                    cropped.recycle()
+                    val frame = Bitmap.createBitmap(padded, 0, 0, dm.widthPixels, dm.heightPixels)
                     padded.recycle()
-                } finally {
-                    image.close()
-                }
-            }, Handler(mainLooper))
+                    val result = ChartAnalyzer.analyze(frame)
+                    frame.recycle()
+                    lastAnalysis = now
+                    getSharedPreferences("capture", MODE_PRIVATE).edit()
+                        .putLong("last_capture_ms", now)
+                        .putString("last_result", result.encode())
+                        .putString("last_error", "")
+                        .apply()
+                    sendBroadcast(Intent(ACTION_ANALYSIS).setPackage(packageName))
+                } catch (e: Exception) {
+                    getSharedPreferences("capture", MODE_PRIVATE).edit()
+                        .putString("last_error", e.message ?: e.javaClass.simpleName).apply()
+                } finally { image.close() }
+            }, handler)
+            getSharedPreferences("capture", MODE_PRIVATE).edit().putString("last_error", "").apply()
         } catch (e: Exception) {
             getSharedPreferences("capture", MODE_PRIVATE).edit()
-                .putString("last_error", e.message ?: e.javaClass.simpleName)
-                .apply()
+                .putString("last_error", e.message ?: e.javaClass.simpleName).apply()
             stopSelf()
         }
         return START_NOT_STICKY
@@ -124,8 +103,10 @@ class CaptureService : Service() {
         reader?.close()
         projectionCallback?.let { projection?.unregisterCallback(it) }
         projection?.stop()
+        worker?.quitSafely()
         super.onDestroy()
     }
+    override fun onBind(intent: Intent?) = null
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    companion object { const val ACTION_ANALYSIS = "com.pockethelper.local.ANALYSIS_UPDATED" }
 }
