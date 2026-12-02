@@ -71,7 +71,7 @@ class CandlePilotBubbleService : AccessibilityService() {
             elevation = dp(10).toFloat()
             contentDescription = "CandlePilot AI scan button"
             setOnTouchListener { v, event ->
-                val params = layoutParams ?: return@setOnTouchListener false
+                val params = this@CandlePilotBubbleService.layoutParams ?: return@setOnTouchListener false
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         downRawX = event.rawX
@@ -89,7 +89,7 @@ class CandlePilotBubbleService : AccessibilityService() {
                             // END gravity means positive X moves inward from the right edge.
                             params.x = (downWindowX - dx.toInt()).coerceAtLeast(0)
                             params.y = (downWindowY + dy.toInt()).coerceAtLeast(0)
-                            try { windowManager?.updateViewLayout(this, params) } catch (_: IllegalArgumentException) { }
+                            try { windowManager?.updateViewLayout(v, params) } catch (_: IllegalArgumentException) { }
                         }
                         true
                     }
