@@ -9,6 +9,8 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
@@ -17,6 +19,10 @@ import android.widget.TextView
 class FloatingService : Service() {
     private var window: WindowManager? = null
     private var bubble: TextView? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val refreshTask = object : Runnable {
+        override fun run() { refreshBubble(); handler.postDelayed(this, 2000L) }
+    }
     private val updates = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) { refreshBubble() }
     }
@@ -46,7 +52,7 @@ class FloatingService : Service() {
             val filter = IntentFilter(CaptureService.ACTION_ANALYSIS)
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(updates, filter, Context.RECEIVER_NOT_EXPORTED)
             else @Suppress("DEPRECATION") registerReceiver(updates, filter)
-            refreshBubble()
+            handler.post(refreshTask)
         } catch (_: Exception) { stopSelf() }
     }
 
