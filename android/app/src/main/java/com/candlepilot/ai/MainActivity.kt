@@ -199,7 +199,9 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(18.dp))
                             Text("চার্টের দৃশ্যমান পিক্সেল থেকে আনুমানিক ক্যান্ডেল তৈরি করে EMA, RSI, MACD, Bollinger Bands, ADX/DMI, ATR, Stochastic ও ক্যান্ডেল প্যাটার্ন বিশ্লেষণ করা হয়। ২০টির কম ক্যান্ডেল বা স্ক্যান ব্যর্থ হলে LOW DATA দেখাবে। সিগন্যাল পরীক্ষামূলক; এটি আসল OHLC/OTC ডেটা নয় এবং নির্ভুলতার নিশ্চয়তা দেয় না।", style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.height(14.dp))
-                            Text("Android Picture-in-Picture ব্যবহার করা হয়। Screen Capture অনুমতি প্রতিবার চালুর সময় চাইতে পারে।", style = MaterialTheme.typography.bodySmall)
+                            Text("সবসময় চালু রাখার জন্য HONOR Settings → Apps → App launch → CandlePilot AI → Manage manually চালু করে Auto-launch, Secondary launch এবং Run in background অন করুন। Battery optimization-এ CandlePilot AI-কে Don't optimize/Unrestricted দিন (যদি অপশন থাকে)। Recent Apps-এ অ্যাপ Lock করুন।", style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(8.dp))
+                            Text("Android Picture-in-Picture ব্যবহার করা হয়। স্থায়ী notification চলমান সার্ভিসের অবস্থা দেখায়। Android/ফোনের সিস্টেম স্ক্রিন-ক্যাপচার বন্ধ করলে অ্যাপে ফিরে আবার Screen Capture অনুমতি দিতে হবে; এটি নিরাপত্তাজনিত সিস্টেম সীমা।", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
