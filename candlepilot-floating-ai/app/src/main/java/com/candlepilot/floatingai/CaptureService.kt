@@ -3,7 +3,6 @@ package com.candlepilot.floatingai
 import android.app.*
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -20,7 +19,8 @@ import kotlin.math.max
 
 class CaptureService : Service() {
     companion object {
-        const val EXTRA_RESULT = "resultCode"; const val EXTRA_DATA = "projectionData"
+        const val EXTRA_RESULT = "resultCode"
+        const val EXTRA_DATA = "projectionData"
         const val PREFS = "candlepilot_state"
         private const val CHANNEL = "candlepilot_capture"
     }
@@ -33,19 +33,27 @@ class CaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createChannel()
-        val notification = Notification.Builder(this, CHANNEL).setContentTitle("CandlePilot is analyzing")
-            .setContentText("Screen capture is active").setSmallIcon(android.R.drawable.ic_menu_search).build()
+        val notification = Notification.Builder(this, CHANNEL)
+            .setContentTitle("CandlePilot is analyzing")
+            .setContentText("Screen capture is active")
+            .setSmallIcon(android.R.drawable.ic_menu_search).build()
         startForeground(9, notification)
         val code = intent?.getIntExtra(EXTRA_RESULT, Activity.RESULT_CANCELED) ?: return START_NOT_STICKY
         val data = intent.getParcelableExtra<Intent>(EXTRA_DATA) ?: return START_NOT_STICKY
-        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        projection = manager.getMediaProjection(code, data)
+        projection = (getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).getMediaProjection(code, data)
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-        val width = metrics.widthPixels; val height = metrics.heightPixels; val density = metrics.densityDpi
+        val width = metrics.widthPixels
+        val height = metrics.heightPixels
+        val density = metrics.densityDpi
         thread = HandlerThread("CandlePilotCapture").also { it.start() }
         val handler = Handler(thread!!.looper)
+        projection!!.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                stopSelf()
+            }
+        }, handler)
         reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
         reader!!.setOnImageAvailableListener({ source ->
             val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
@@ -60,19 +68,23 @@ class CaptureService : Service() {
                 }
             } finally { image.close() }
         }, handler)
-        display = projection!!.createVirtualDisplay("CandlePilotScreen", width, height, density,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader!!.surface, null, handler)
+        display = projection!!.createVirtualDisplay(
+            "CandlePilotScreen", width, height, density,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader!!.surface, null, handler
+        )
         return START_NOT_STICKY
     }
 
     private fun analyze(image: Image, prefs: android.content.SharedPreferences) {
-        val plane = image.planes[0]; val buffer = plane.buffer
-        val pixelStride = plane.pixelStride; val rowStride = plane.rowStride
-        val width = image.width; val height = image.height
-        val pixels = IntArray(width * height)
-        val row = ByteArray(rowStride)
-        var green = 0; var red = 0
-        // Scan only the central chart region; count saturated red/green pixels, not UI labels.
+        val plane = image.planes[0]
+        val buffer = plane.buffer
+        val pixelStride = plane.pixelStride
+        val rowStride = plane.rowStride
+        val width = image.width
+        val height = image.height
+        var green = 0
+        var red = 0
+        // Experimental screen-colour heuristic only; not OHLC extraction.
         for (y in (height * 0.22).toInt() until (height * 0.82).toInt() step 3) {
             val base = y * rowStride
             for (x in (width * 0.08).toInt() until (width * 0.92).toInt() step 3) {
@@ -93,15 +105,21 @@ class CaptureService : Service() {
             else -> "WAIT"
         }
         val confidence = if (total < 90) "LOW" else if (max(red, green) > total * 0.72) "MED" else "LOW"
-        prefs.edit().putString("signal", "$signal · $confidence").putInt("red", red).putInt("green", green).putLong("updated", System.currentTimeMillis()).apply()
+        prefs.edit().putString("signal", "$signal · $confidence")
+            .putInt("red", red).putInt("green", green)
+            .putLong("updated", System.currentTimeMillis()).apply()
     }
 
     private fun createChannel() {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Screen analysis", NotificationManager.IMPORTANCE_LOW))
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, "Screen analysis", NotificationManager.IMPORTANCE_LOW)
+        )
     }
     override fun onDestroy() {
-        display?.release(); reader?.close(); projection?.stop(); thread?.quitSafely()
+        display?.release()
+        reader?.close()
+        projection?.stop()
+        thread?.quitSafely()
         super.onDestroy()
     }
 }
