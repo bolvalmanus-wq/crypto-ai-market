@@ -71,12 +71,12 @@ class MainActivity : Activity() {
         root.addView(details)
         status = text("প্রথমে স্ক্রিন ক্যাপচার চালু করুন।", 13f, Color.CYAN)
         root.addView(status)
-        root.addView(text("১ মিনিট পর ফলাফল নথিভুক্ত করুন", 16f))
+        root.addView(text("সিগন্যালের ১ মিনিটের ট্রেড ফলাফল নথিভুক্ত করুন (ম্যানুয়াল যাচাই)", 16f))
         root.addView(button("CALL/PUT সফল হয়েছে") { recordOutcome(true) })
         root.addView(button("CALL/PUT ব্যর্থ হয়েছে") { recordOutcome(false) })
         stats = text("", 14f)
         root.addView(stats)
-        root.addView(text("Vision AI স্ক্রিনশট দেখে সম্ভাব্য দিক বিশ্লেষণ করে; এটি নিশ্চিত ভবিষ্যদ্বাণী বা লাভের নিশ্চয়তা নয়। OTC ফিড ব্রোকার-নির্ভর। নেটওয়ার্ক/API সমস্যা বা অস্পষ্ট চার্টে WAIT দেখাবে। আগে Demo-তে যাচাই করুন।", 12f, Color.LTGRAY))
+        root.addView(text("ক্যাপচার চললে অ্যাপ প্রতি ডিভাইস-মিনিটের ৪০তম সেকেন্ডে স্ক্রিন বিশ্লেষণ শুরু করবে; এটি ব্রোকারের ক্যান্ডেল-ঘড়ির সঙ্গে মিলেছে কি না Demo-তে যাচাই করুন। Vision AI স্ক্রিনশট দেখে অনুমান করে; ৭০–৮০% নির্ভুলতার নিশ্চয়তা নেই। OTC-র কোনো আলাদা broker feed নেই। ফলাফল বর্তমানে ম্যানুয়ালি নিশ্চিত করতে হবে।", 12f, Color.LTGRAY))
         setContentView(ScrollView(this).apply { addView(root) })
         refreshDashboard()
     }
@@ -165,7 +165,7 @@ class MainActivity : Activity() {
         if (error.isNotBlank()) status.text = "ক্যাপচার/বিশ্লেষণ সমস্যা: $error"
         else if (prefs.getLong("last_capture_ms", 0L) > 0) status.text = "স্ক্রিন ফ্রেম বিশ্লেষণ চলছে।"
         val wins = prefs.getInt("wins", 0); val losses = prefs.getInt("losses", 0)
-        stats.text = "ফলাফল রেকর্ড: জয় $wins  •  হার $losses  •  মোট ${wins + losses}"
+        stats.text = "ম্যানুয়াল ট্রেড ফলাফল: জয় $wins  •  হার $losses  •  মোট ${wins + losses}\\n\\n" + SignalHistory.summary(prefs)
     }
 
     private fun recordOutcome(win: Boolean) {
@@ -187,7 +187,7 @@ class MainActivity : Activity() {
         prefs.edit().putInt(if (win) "wins" else "losses",
             prefs.getInt(if (win) "wins" else "losses", 0) + 1)
             .putLong("recorded_stamp", stamp).apply()
-        status.text = "ফলাফল সংরক্ষণ হয়েছে।"
+        status.text = if (settled) "ফলাফল হিস্ট্রিতে সংরক্ষণ হয়েছে।" else "মোট ফলাফল সংরক্ষণ হয়েছে; সংশ্লিষ্ট সিগন্যালের রেকর্ড মেলেনি।"
         refreshDashboard()
     }
 }
