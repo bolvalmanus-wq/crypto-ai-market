@@ -38,3 +38,6 @@ Native Kotlin Android companion app. The floating mini-window uses Android Pictu
 
 ## Build
 Open the android directory in Android Studio with JDK 17 and Android SDK 35. GitHub Actions runs unit tests and assembles app-debug.apk.
+
+
+The foreground capture service uses an ongoing notification and is configured to remain active when the launcher task is dismissed. Android/OEM battery policies and MediaProjection session revocation can still stop capture; restart requires fresh user consent.
