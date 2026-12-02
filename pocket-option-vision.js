@@ -33,11 +33,15 @@ export function normalizePocketOptionVisionResult(input, marketMode) {
   } else if (decision === "WAIT") {
     // The model may still emit WAIT for uncertainty. Use its own visual trend/evidence
     // to select a direction; reserve WAIT for screenshot/data-quality blockers only.
-    const cues = [result.trend, result.visible_evidence, result.rationale, result.invalidation]
+    const trend = String(result.trend || "").toLowerCase();
+    const trendUp = /bull|uptrend|upward|বুলিশ|ঊর্ধ্ব|উর্ধ্ব|উপরে|উঠতি|বাড়তি|বৃদ্ধি|call/.test(trend);
+    const trendDown = /bear|downtrend|downward|বেয়ারিশ|বিয়ারিশ|নিম্ন|নিচে|পতন|কমতি|put/.test(trend);
+    const cues = [result.visible_evidence, result.rationale, result.invalidation]
       .filter(Boolean).join(" ").toLowerCase();
-    const up = /bull|uptrend|upward|বুলিশ|ঊর্ধ্ব|উর্ধ্ব|উপরে|উঠতি|বাড়তি|বৃদ্ধি|উর্ধ্বমুখী|call/.test(cues);
-    const down = /bear|downtrend|downward|বেয়ারিশ|বিয়ারিশ|নিম্ন|নিচে|পতন|কমতি|নিম্নমুখী|put/.test(cues);
-    decision = up && !down ? "CALL" : down && !up ? "PUT" : "CALL";
+    const up = /bull|uptrend|upward|বুলিশ|ঊর্ধ্ব|উর্ধ্ব|উপরে|উঠতি|বাড়তি|বৃদ্ধি|call/.test(cues);
+    const down = /bear|downtrend|downward|বেয়ারিশ|বিয়ারিশ|নিম্ন|নিচে|পতন|কমতি|put/.test(cues);
+    decision = trendUp && !trendDown ? "CALL" : trendDown && !trendUp ? "PUT"
+      : up && !down ? "CALL" : down && !up ? "PUT" : "CALL";
   }
   const confidence = VALID_CONFIDENCE.has(result.confidence) ? result.confidence : "LOW";
   const originalRationale = String(result.rationale || "দৃশ্যমান তথ্য যথেষ্ট নয়।");
