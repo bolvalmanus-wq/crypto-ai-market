@@ -24,6 +24,7 @@ class FloatingService : Service() {
     private var bubble: TextView? = null
     private var closeButton: TextView? = null
     private var params: WindowManager.LayoutParams? = null
+    private var closeParams: WindowManager.LayoutParams? = null
     private val handler = Handler(Looper.getMainLooper())
     private val refreshTask = object : Runnable {
         override fun run() { refreshBubble(); handler.postDelayed(this, 2000L) }
@@ -72,6 +73,9 @@ class FloatingService : Service() {
                             params!!.x = (startX - dx).coerceAtLeast(0)
                             params!!.y = (startY + dy).coerceAtLeast(0)
                             window?.updateViewLayout(bubble, params)
+                            closeParams?.x = params!!.x + dp(18)
+                            closeParams?.y = params!!.y + dp(76)
+                            if (closeButton?.isAttachedToWindow == true) window?.updateViewLayout(closeButton, closeParams)
                         }
                         true
                     }
@@ -95,12 +99,12 @@ class FloatingService : Service() {
                 }
                 setOnClickListener { stopSelf() }
             }
-            val closeParams = WindowManager.LayoutParams(dp(36), dp(36), type,
+            closeParams = WindowManager.LayoutParams(dp(36), dp(36), type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT)
-            closeParams.gravity = Gravity.TOP or Gravity.END
-            closeParams.x = dp(36)
-            closeParams.y = dp(296)
+            closeParams!!.gravity = Gravity.TOP or Gravity.END
+            closeParams!!.x = dp(36)
+            closeParams!!.y = dp(296)
             closeButton?.contentDescription = "বন্ধ করুন"
             window?.addView(closeButton, closeParams)
             val filter = IntentFilter(CaptureService.ACTION_ANALYSIS)
