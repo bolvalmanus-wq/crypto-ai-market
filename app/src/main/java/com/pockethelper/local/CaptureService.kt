@@ -136,7 +136,7 @@ class CaptureService : Service() {
                         .putString("last_result", result.encode())
                         .putString("analysis_state", "READY")
                         .putString("last_error", "")
-                    if (previousSignal != result.signal || store.getLong("signal_since_ms", 0L) == 0L) {
+                    if (result.signal == "CALL" || result.signal == "PUT") {
                         edit.putLong("signal_since_ms", now)
                     }
                     edit.apply()
