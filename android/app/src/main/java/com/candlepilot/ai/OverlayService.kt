@@ -105,7 +105,7 @@ class OverlayService : Service() {
                         val signal = if (result.hasChartLikeContent) {
                             SignalEngine.evaluate(result.candles, timeframe)
                         } else {
-                            Signal(Direction.WAIT, "কমপক্ষে ২০টি দৃশ্যমান ক্যান্ডেল শনাক্ত হয়নি; ডেটা যাচাই করুন।")
+                            Signal(Direction.WAIT, "কমপক্ষে ৫০টি ধারাবাহিক ক্যান্ডেল শনাক্ত হয়নি; ডেটা যাচাই করুন।")
                         }
                         if (newCandleBucket && (signal.direction == Direction.UP || signal.direction == Direction.DOWN)) {
                             val instrument = prefs.getString(KEY_INSTRUMENT, "Unknown") ?: "Unknown"
