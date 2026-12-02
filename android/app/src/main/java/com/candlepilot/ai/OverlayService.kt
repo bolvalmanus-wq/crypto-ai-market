@@ -102,9 +102,9 @@ class OverlayService : Service() {
                         val manualRequest = prefs.getLong(KEY_MANUAL_ANALYZE, 0L)
                         val manualRequested = manualRequest > lastHandledManualRequest
                         val newCandleBucket = candleBucket != lastEvaluatedBucket
-                        // One locked decision per candle bucket: a manual tap can trigger the first
-                        // scan, but cannot repaint the signal repeatedly during the same minute.
-                        val shouldEvaluate = newCandleBucket || (manualRequested && lastEvaluatedBucket != candleBucket)
+                        // Automatic analysis runs once per candle. A manual SCAN always re-runs
+                        // the current frame, but does not create a duplicate journal entry.
+                        val shouldEvaluate = newCandleBucket || manualRequested
                         if (!shouldEvaluate) return@setOnImageAvailableListener
                         lastEvaluatedBucket = candleBucket
                         if (manualRequested) lastHandledManualRequest = manualRequest
