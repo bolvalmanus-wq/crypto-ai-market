@@ -6,11 +6,13 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import android.os.SystemClock
 
 object AiChartAnalyzer {
     private const val ENDPOINT = "https://crypto-ai-market-worker.bolvalmanus.workers.dev/pocket-option/analyze-image"
 
     fun analyze(bitmap: Bitmap, marketMode: String): ChartResult {
+        val analysisStartedAt = SystemClock.elapsedRealtime()
         val scaled = Bitmap.createScaledBitmap(bitmap,
             if (bitmap.width > 1280) 1280 else bitmap.width,
             if (bitmap.width > 1280) (bitmap.height * 1280f / bitmap.width).toInt() else bitmap.height,
@@ -22,7 +24,7 @@ object AiChartAnalyzer {
         val connection = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 12000
-            readTimeout = 45000
+            readTimeout = 35000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Accept", "application/json")
@@ -50,7 +52,9 @@ object AiChartAnalyzer {
             val rationale = result.optString("rationale", "স্পষ্ট দিক পাওয়া যায়নি।")
             val invalidation = result.optString("invalidation", "")
             val evidence = result.optString("visible_evidence", "")
+            val elapsedSeconds = (SystemClock.elapsedRealtime() - analysisStartedAt) / 1000.0
             val note = buildList {
+                add("AI উত্তর পেতে সময়: ${"%.1f".format(java.util.Locale.US, elapsedSeconds)} সেকেন্ড")
                 add("AI-এর কারণ: $rationale")
                 if (evidence.isNotBlank()) add("স্ক্রিনে দেখা প্রমাণ: $evidence")
                 if (invalidation.isNotBlank()) add("যে অবস্থায় সিগন্যাল বাতিল: $invalidation")
