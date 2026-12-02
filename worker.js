@@ -9,6 +9,7 @@ import { runHistoricalBrainBackfill } from "./historical-brain-backfill.js";
 import { evaluateLiveBrainGate, isValidatedLiveBrain } from "./live-brain-gate.js";
 import { shouldCheckSchedulerCatchup } from "./scheduler-catchup.js";
 import { onRequestGet as fetchMarketResponse } from "./functions/api/market.js";
+import { buildPocketOptionVisionPrompt, normalizePocketOptionVisionResult } from "./pocket-option-vision.js";
 const PAGE_URL = "https://crypto-ai-market.pages.dev";
 
 // Fetch market data directly inside the Worker. Never call this Pages site from
@@ -1672,7 +1673,7 @@ export default {
               role: "user",
               content: [
                 { type: "input_text", text:
-                  "You are a cautious visual chart-reading assistant. Analyze this Pocket Option screenshot for the next 1-minute candle only. Market mode: " + market + ". Read only what is visibly supported by the chart. Identify visible trend, candle structure, momentum, nearby support/resistance, and any visible indicators. Do not invent indicator values or claim access to hidden prices/news/order flow. OTC prices may be broker-generated and external market data may not match. If chart is cropped, blurry, too small, has overlays, insufficient candles, conflicting evidence, or setup is weak, choose WAIT. Never promise a winning trade. Return ONLY valid JSON with keys decision (CALL|PUT|WAIT), confidence (LOW|MEDIUM|HIGH as qualitative visual confidence, not win probability), trend, rationale (short Bengali), invalidation (short Bengali), and visible_evidence (short Bengali). Use CALL/PUT only when clear multi-factor directional evidence exists; otherwise WAIT."
+                  buildPocketOptionVisionPrompt(market)
                 },
                 { type: "input_image", image_url: image, detail: "high" }
               ]
@@ -1689,9 +1690,8 @@ export default {
         const cleaned = textOutput.replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/, "");
         let result;
         try { result = JSON.parse(cleaned); } catch { return Response.json({ error: "AI returned an unreadable analysis" }, { status: 502 }); }
-        if (!["CALL", "PUT", "WAIT"].includes(result.decision)) result.decision = "WAIT";
-        if (!["LOW", "MEDIUM", "HIGH"].includes(result.confidence)) result.confidence = "LOW";
-        return Response.json({ ...result, model: "gpt-5.4-mini", analysisMode: "VISION_SCREENSHOT" },
+        const validated = normalizePocketOptionVisionResult(result, market);
+        return Response.json({ ...validated, model: "gpt-5.4-mini", analysisMode: "VISION_SCREENSHOT" },
           { headers: { "Cache-Control": "no-store" } });
       } catch (error) {
         console.error("Pocket screenshot AI analysis failed", String(error));
