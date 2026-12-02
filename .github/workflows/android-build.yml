@@ -1,6 +1,12 @@
 name: Android app build
 
 on:
+  push:
+    branches:
+      - feature/candlepilot-accessibility-bubble
+    paths:
+      - "android/**"
+      - ".github/workflows/android-build.yml"
   pull_request:
     paths:
       - "android/**"
