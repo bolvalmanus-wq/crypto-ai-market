@@ -75,8 +75,8 @@ class MainActivity : ComponentActivity() {
                     scanStatus.value = if (!fresh || !recognized || candleCount < 20) {
                         "LOW DATA"
                     } else when (direction) {
-                        "UP" -> "LONG ↑"
-                        "DOWN" -> "SHORT ↓"
+                        "UP" -> if (reason.startsWith("প্রাথমিক দিক")) "LOW CONFIDENCE ↑" else "LONG ↑"
+                        "DOWN" -> if (reason.startsWith("প্রাথমিক দিক")) "LOW CONFIDENCE ↓" else "SHORT ↓"
                         else -> "LOW CONFIDENCE"
                     }
                     scanDetail.value = if (fresh && recognized && candleCount >= 20) {
