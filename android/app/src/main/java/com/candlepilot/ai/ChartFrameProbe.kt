@@ -38,10 +38,10 @@ object ChartFrameProbe {
         val height = image.height
         if (width <= 0 || height <= 0 || pixelStride < 4 || timeframeMillis <= 0L) return empty
 
-        val left = (width * 0.10).toInt()
-        val right = (width * 0.94).toInt()
-        val top = (height * 0.16).toInt()
-        val bottom = (height * 0.82).toInt()
+        val left = (width * 0.04).toInt()
+        val right = (width * 0.98).toInt()
+        val top = (height * 0.10).toInt()
+        val bottom = (height * 0.90).toInt()
         val binSize = max(3, width / 180)
         val binCount = (right - left) / binSize
         if (binCount < MIN_CANDLES) return empty
@@ -104,7 +104,7 @@ object ChartFrameProbe {
         for (item in parsed) {
             val lastGroup = groups.lastOrNull()
             if (lastGroup != null && lastGroup.last().color == item.color &&
-                item.bin <= lastGroup.last().bin + 1) {
+                item.bin <= lastGroup.last().bin + 2) {
                 lastGroup.add(item)
             } else {
                 groups.add(mutableListOf(item))
@@ -142,5 +142,5 @@ object ChartFrameProbe {
     private fun priceAt(y: Int, height: Int): Double = (height - y).toDouble() + 1.0
     private const val RED = 1
     private const val GREEN = 2
-    private const val MIN_CANDLES = 50
+    private const val MIN_CANDLES = 30
 }
