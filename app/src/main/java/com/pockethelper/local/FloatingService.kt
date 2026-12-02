@@ -51,9 +51,11 @@ class FloatingService : Service() {
     }
 
     private fun refreshBubble() {
-        val raw = getSharedPreferences("capture", MODE_PRIVATE).getString("last_result", null)
-        val signal = raw?.substringBefore("|") ?: "WAIT"
-        bubble?.text = "POCKET\n$signal"
+        val store = getSharedPreferences("capture", MODE_PRIVATE)
+        val raw = store.getString("last_result", null)
+        val fresh = System.currentTimeMillis() - store.getLong("last_frame_ms", 0L) < 10_000L
+        val signal = if (fresh) raw?.substringBefore("|") ?: "WAIT" else "WAIT"
+        bubble?.text = if (fresh) "POCKET\n$signal" else "POCKET\nWAIT\nSTALE"
         bubble?.setBackgroundColor(when (signal) {
             "CALL" -> Color.rgb(20, 125, 75)
             "PUT" -> Color.rgb(170, 45, 50)
