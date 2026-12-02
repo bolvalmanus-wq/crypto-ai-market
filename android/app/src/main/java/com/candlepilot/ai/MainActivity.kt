@@ -73,14 +73,14 @@ class MainActivity : ComponentActivity() {
                     val candleCount = prefs.getInt(OverlayService.KEY_CANDLE_COUNT, 0)
                     val direction = prefs.getString(OverlayService.KEY_SIGNAL_DIRECTION, "WAIT") ?: "WAIT"
                     val reason = prefs.getString(OverlayService.KEY_SIGNAL_REASON, "ডেটার অপেক্ষায়") ?: "ডেটার অপেক্ষায়"
-                    scanStatus.value = if (!fresh || !recognized || candleCount < 50) {
+                    scanStatus.value = if (!fresh || !recognized || candleCount < 30) {
                         "LOW DATA"
                     } else when (direction) {
                         "UP" -> if (reason.startsWith("প্রাথমিক দিক")) "LOW CONFIDENCE ↑" else "LONG ↑"
                         "DOWN" -> if (reason.startsWith("প্রাথমিক দিক")) "LOW CONFIDENCE ↓" else "SHORT ↓"
                         else -> if (direction == "WAIT") "LOW DATA" else "LOW CONFIDENCE"
                     }
-                    scanDetail.value = if (fresh && recognized && candleCount >= 50) {
+                    scanDetail.value = if (fresh && recognized && candleCount >= 30) {
                         (if (timeframe.value == 120_000L) "M2" else "M1") + " • " + candleCount + " candles • " + reason.substringBefore("(").take(38)
                     } else {
                         "চার্ট/স্ক্রিন ক্যাপচার পরীক্ষা করুন"
@@ -113,8 +113,10 @@ class MainActivity : ComponentActivity() {
                                         getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE).edit()
                                             .putLong(OverlayService.KEY_MANUAL_ANALYZE, System.currentTimeMillis()).apply()
                                     },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                                ) { Text("✦ SCAN", color = Color.White, style = MaterialTheme.typography.labelSmall) }
+                                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(26.dp),
+                                    shape = RoundedCornerShape(50)
+                                ) { Text("SCAN", color = Color.White, style = MaterialTheme.typography.labelSmall) }
                             }
                             Text(
                                 scanStatus.value,
@@ -123,7 +125,7 @@ class MainActivity : ComponentActivity() {
                                     scanStatus.value.startsWith("SHORT") -> Color(0xFFFF655F)
                                     else -> Color(0xFFFFC45C)
                                 },
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1
                             )
                             Text(scanDetail.value, color = Color(0xFFB8C7D8),
@@ -218,7 +220,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             Spacer(Modifier.height(18.dp))
-                            Text("চার্টের দৃশ্যমান পিক্সেল থেকে আনুমানিক ক্যান্ডেল তৈরি করে EMA, RSI, MACD, Bollinger Bands, ADX/DMI, ATR, Stochastic ও ক্যান্ডেল প্যাটার্ন বিশ্লেষণ করা হয়। ৫০টির কম ক্যান্ডেল বা স্ক্যান ব্যর্থ হলে LOW DATA দেখাবে। সিগন্যাল পরীক্ষামূলক; এটি আসল OHLC/OTC ডেটা নয় এবং নির্ভুলতার নিশ্চয়তা দেয় না।", style = MaterialTheme.typography.bodySmall)
+                            Text("চার্টের দৃশ্যমান পিক্সেল থেকে আনুমানিক ক্যান্ডেল তৈরি করে EMA, RSI, MACD, Bollinger Bands, ADX/DMI, ATR, Stochastic ও ক্যান্ডেল প্যাটার্ন বিশ্লেষণ করা হয়। ৩০টির কম ক্যান্ডেল বা স্ক্যান ব্যর্থ হলে LOW DATA দেখাবে। সিগন্যাল পরীক্ষামূলক; এটি আসল OHLC/OTC ডেটা নয় এবং নির্ভুলতার নিশ্চয়তা দেয় না।", style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.height(14.dp))
                             Text("সবসময় চালু রাখার জন্য HONOR Settings → Apps → App launch → CandlePilot AI → Manage manually চালু করে Auto-launch, Secondary launch এবং Run in background অন করুন। Battery optimization-এ CandlePilot AI-কে Don't optimize/Unrestricted দিন (যদি অপশন থাকে)। Recent Apps-এ অ্যাপ Lock করুন।", style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.height(8.dp))
@@ -246,7 +248,7 @@ class MainActivity : ComponentActivity() {
     private fun enterFloatingWindow() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
-                val params = PictureInPictureParams.Builder().setAspectRatio(Rational(239, 100)).build()
+                val params = PictureInPictureParams.Builder().setAspectRatio(Rational(4, 1)).build()
                 enterPictureInPictureMode(params)
             } catch (_: Exception) {
                 android.widget.Toast.makeText(this, "এই ফোনে Picture-in-Picture চালু করা যায়নি। ফোনের Picture-in-Picture সেটিংস পরীক্ষা করুন।", android.widget.Toast.LENGTH_LONG).show()
