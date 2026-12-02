@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
                     } else when (direction) {
                         "UP" -> if (reason.startsWith("প্রাথমিক দিক")) "LOW CONFIDENCE ↑" else "LONG ↑"
                         "DOWN" -> if (reason.startsWith("প্রাথমিক দিক")) "LOW CONFIDENCE ↓" else "SHORT ↓"
-                        else -> "LOW CONFIDENCE"
+                        else -> if (direction == "WAIT") "LOW DATA" else "LOW CONFIDENCE"
                     }
                     scanDetail.value = if (fresh && recognized && candleCount >= 50) {
                         (if (timeframe.value == 120_000L) "M2" else "M1") + " • " + candleCount + " candles • " + reason.substringBefore("(").take(38)
