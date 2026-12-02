@@ -40,8 +40,8 @@ class MainActivity : Activity() {
         fun button(value: String, action: () -> Unit) =
             Button(this).apply { text = value; setOnClickListener { action() } }
 
-        root.addView(text("POCKET OPTION • LOCAL ANALYZER", 21f))
-        root.addView(text("অফলাইন চার্ট পর্যবেক্ষণ | অটো-ট্রেড নেই", 13f, Color.LTGRAY))
+        root.addView(text("POCKET OPTION • AI SCREEN ANALYZER", 21f))
+        root.addView(text("ইন্টারনেট-ভিত্তিক Vision AI | অটো-ট্রেড নেই", 13f, Color.LTGRAY))
         root.addView(text("মার্কেট ধরন", 14f))
         market = Spinner(this)
         market.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
@@ -75,7 +75,7 @@ class MainActivity : Activity() {
         root.addView(button("CALL/PUT ব্যর্থ হয়েছে") { recordOutcome(false) })
         stats = text("", 14f)
         root.addView(stats)
-        root.addView(text("সতর্কতা: এটি পরীক্ষামূলক পিক্সেল-ভিত্তিক ক্যান্ডেল অনুমান ও RSI/EMA নিয়ম। এটি প্রশিক্ষিত AI নয়, সিগন্যাল নিশ্চিত নয়। WAIT-কে অগ্রাধিকার দিন; বাস্তব অর্থ ঝুঁকিতে ফেলবেন না।", 12f, Color.LTGRAY))
+        root.addView(text("Vision AI স্ক্রিনশট দেখে সম্ভাব্য দিক বিশ্লেষণ করে; এটি নিশ্চিত ভবিষ্যদ্বাণী বা লাভের নিশ্চয়তা নয়। OTC ফিড ব্রোকার-নির্ভর। নেটওয়ার্ক/API সমস্যা বা অস্পষ্ট চার্টে WAIT দেখাবে। আগে Demo-তে যাচাই করুন।", 12f, Color.LTGRAY))
         setContentView(ScrollView(this).apply { addView(root) })
         refreshDashboard()
     }
