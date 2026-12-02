@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -16,6 +17,7 @@ data class DailyStats(
 ) {
     val accuracy: Int
         get() = if (correct + wrong == 0) 0 else (correct * 100.0 / (correct + wrong)).toInt()
+    val resolved: Int get() = correct + wrong + draw
 }
 
 data class SignalRecord(
@@ -31,7 +33,20 @@ data class SignalRecord(
     val outcome: String
 )
 
-/** On-device journal. Outcomes are never inferred from a forecast; user confirms them. */
+data class AdaptivePerformance(
+    val instrument: String,
+    val timeframe: String,
+    val direction: String,
+    val resolved: Int,
+    val correct: Int,
+    val wrong: Int
+) {
+    val accuracy: Int get() = if (resolved == 0) 0 else correct * 100 / resolved
+    /** Evidence is deliberately withheld for small samples. */
+    val isMature: Boolean get() = resolved >= MIN_ADAPTIVE_SAMPLE
+}
+
+/** On-device signal journal. Outcomes are never inferred from a forecast. */
 class SignalStatsStore(context: Context) {
     private val prefs = context.getSharedPreferences("candlepilot_signal_stats", Context.MODE_PRIVATE)
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -55,13 +70,15 @@ class SignalStatsStore(context: Context) {
             put("time", timeFormat.format(now))
             put("timestamp", now.time)
             put("direction", direction)
-            put("instrument", instrument)
+            put("instrument", instrument.trim().ifBlank { "Unknown" })
             put("timeframe", timeframe)
             put("confidenceChecks", confidenceChecks.coerceIn(0, 10))
-            put("estimatedPrice", estimatedPrice)
-            put("stakeUsd", stakeUsd.coerceAtLeast(0.0))
+            put("estimatedPrice", estimatedPrice.takeIf { it.isFinite() } ?: 0.0)
+            put("stakeUsd", stakeUsd.takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0)
             put("outcome", "PENDING")
         })
+        // Bound local storage; newest 5,000 signals are retained.
+        while (rows.length() > MAX_ROWS) rows.remove(0)
         prefs.edit().putString(KEY_ROWS, rows.toString()).apply()
     }
 
@@ -69,10 +86,9 @@ class SignalStatsStore(context: Context) {
     fun markLatestPending(outcome: String): Boolean {
         if (outcome !in setOf("CORRECT", "WRONG", "DRAW")) return false
         val rows = readRows()
-        val today = dateFormat.format(Date())
         for (i in rows.length() - 1 downTo 0) {
             val row = rows.optJSONObject(i) ?: continue
-            if (row.optString("date") == today && row.optString("outcome") == "PENDING") {
+            if (row.optString("outcome") == "PENDING") {
                 row.put("outcome", outcome)
                 prefs.edit().putString(KEY_ROWS, rows.toString()).apply()
                 return true
@@ -81,27 +97,30 @@ class SignalStatsStore(context: Context) {
         return false
     }
 
+    @Synchronized fun today(): DailyStats = statsSince(startOfDay())
+    @Synchronized fun thisWeek(): DailyStats = statsSince(startOfWeek())
+    @Synchronized fun thisMonth(): DailyStats = statsSince(startOfMonth())
+
     @Synchronized
-    fun today(): DailyStats {
-        val today = dateFormat.format(Date())
+    fun adaptivePerformance(): List<AdaptivePerformance> {
+        val groups = linkedMapOf<String, MutableList<Int>>()
         val rows = readRows()
-        var decisions = 0
-        var correct = 0
-        var wrong = 0
-        var pending = 0
-        var draw = 0
         for (i in 0 until rows.length()) {
             val row = rows.optJSONObject(i) ?: continue
-            if (row.optString("date") != today) continue
-            decisions++
-            when (row.optString("outcome")) {
-                "CORRECT" -> correct++
-                "WRONG" -> wrong++
-                "DRAW" -> draw++
-                else -> pending++
-            }
+            val outcome = row.optString("outcome")
+            if (outcome != "CORRECT" && outcome != "WRONG") continue
+            val instrument = row.optString("instrument", "Unknown")
+            val timeframe = row.optString("timeframe", "M1")
+            val direction = row.optString("direction")
+            val key = "$instrument\u0000$timeframe\u0000$direction"
+            val counts = groups.getOrPut(key) { mutableListOf(0, 0) }
+            counts[0]++
+            if (outcome == "CORRECT") counts[1]++
         }
-        return DailyStats(decisions, correct, wrong, pending, draw)
+        return groups.map { (key, counts) ->
+            val parts = key.split('\u0000')
+            AdaptivePerformance(parts[0], parts[1], parts[2], counts[0], counts[1], counts[0] - counts[1])
+        }.sortedWith(compareByDescending<AdaptivePerformance> { it.resolved }.thenBy { it.instrument })
     }
 
     @Synchronized
@@ -127,13 +146,49 @@ class SignalStatsStore(context: Context) {
         return result
     }
 
+    private fun statsSince(startMillis: Long): DailyStats {
+        val rows = readRows()
+        var decisions = 0; var correct = 0; var wrong = 0; var pending = 0; var draw = 0
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            if (row.optLong("timestamp", 0L) < startMillis) continue
+            decisions++
+            when (row.optString("outcome")) {
+                "CORRECT" -> correct++
+                "WRONG" -> wrong++
+                "DRAW" -> draw++
+                else -> pending++
+            }
+        }
+        return DailyStats(decisions, correct, wrong, pending, draw)
+    }
+
+    private fun calendarStart(field: Int, amount: Int = 0): Long {
+        val calendar = Calendar.getInstance()
+        calendar.timeInMillis = System.currentTimeMillis()
+        calendar.set(Calendar.HOUR_OF_DAY, 0); calendar.set(Calendar.MINUTE, 0)
+        calendar.set(Calendar.SECOND, 0); calendar.set(Calendar.MILLISECOND, 0)
+        if (field == Calendar.DAY_OF_WEEK) {
+            val offset = (calendar.get(Calendar.DAY_OF_WEEK) - calendar.firstDayOfWeek + 7) % 7
+            calendar.add(Calendar.DAY_OF_YEAR, -offset)
+        } else if (field == Calendar.DAY_OF_MONTH) {
+            calendar.set(Calendar.DAY_OF_MONTH, 1)
+        } else {
+            calendar.add(field, amount)
+        }
+        return calendar.timeInMillis
+    }
+    private fun startOfDay() = calendarStart(Calendar.DAY_OF_YEAR, 0)
+    private fun startOfWeek() = calendarStart(Calendar.DAY_OF_WEEK)
+    private fun startOfMonth() = calendarStart(Calendar.DAY_OF_MONTH)
+
     private fun readRows(): JSONArray = try {
         JSONArray(prefs.getString(KEY_ROWS, "[]") ?: "[]")
-    } catch (_: Exception) {
-        JSONArray()
-    }
+    } catch (_: Exception) { JSONArray() }
 
     companion object {
         private const val KEY_ROWS = "signal_rows"
+        private const val MAX_ROWS = 5_000
+        private const val MIN_ADAPTIVE_SAMPLE = 30
     }
 }
