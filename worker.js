@@ -1645,6 +1645,52 @@ async function trainV2Brain(env){
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/pocket-option/analyze-image" && request.method === "POST") {
+      if (!env.OPENAI_API_KEY) return Response.json({ error: "AI service is not configured" }, { status: 503 });
+      let body;
+      try { body = await request.json(); } catch { return Response.json({ error: "Invalid JSON" }, { status: 400 }); }
+      const image = String(body?.image || "");
+      const market = body?.market === "OTC" ? "OTC" : "NORMAL";
+      if (!image.startsWith("data:image/jpeg;base64,") || image.length > 6_000_000) {
+        return Response.json({ error: "JPEG screenshot missing or too large" }, { status: 400 });
+      }
+      try {
+        const upstream = await fetch("https://api.openai.com/v1/responses", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + env.OPENAI_API_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: "gpt-5.4-mini",
+            max_output_tokens: 700,
+            input: [{
+              role: "user",
+              content: [
+                { type: "input_text", text:
+                  "You are a cautious visual chart-reading assistant. Analyze this Pocket Option screenshot for the next 1-minute candle only. Market mode: " + market + ". Read only what is visibly supported by the chart. Identify visible trend, candle structure, momentum, nearby support/resistance, and any visible indicators. Do not invent indicator values or claim access to hidden prices/news/order flow. OTC prices may be broker-generated and external market data may not match. If chart is cropped, blurry, too small, has overlays, insufficient candles, conflicting evidence, or setup is weak, choose WAIT. Never promise a winning trade. Return ONLY valid JSON with keys decision (CALL|PUT|WAIT), confidence (LOW|MEDIUM|HIGH as qualitative visual confidence, not win probability), trend, rationale (short Bengali), invalidation (short Bengali), and visible_evidence (short Bengali). Use CALL/PUT only when clear multi-factor directional evidence exists; otherwise WAIT."
+                },
+                { type: "input_image", image_url: image, detail: "high" }
+              ]
+            }]
+          })
+        });
+        const data = await upstream.json();
+        if (!upstream.ok) {
+          console.error("OpenAI vision request failed", upstream.status, JSON.stringify(data).slice(0, 500));
+          return Response.json({ error: "AI provider request failed", status: upstream.status }, { status: 502 });
+        }
+        const textOutput = (data.output || []).flatMap(item => item.content || [])
+          .filter(item => item.type === "output_text").map(item => item.text || "").join("\\n").trim();
+        const cleaned = textOutput.replace(/^\\x60{3}(?:json)?\\s*/i, "").replace(/\\s*\\x60{3}$/, "");
+        let result;
+        try { result = JSON.parse(cleaned); } catch { return Response.json({ error: "AI returned an unreadable analysis" }, { status: 502 }); }
+        if (!["CALL", "PUT", "WAIT"].includes(result.decision)) result.decision = "WAIT";
+        if (!["LOW", "MEDIUM", "HIGH"].includes(result.confidence)) result.confidence = "LOW";
+        return Response.json({ ...result, model: "gpt-5.4-mini", analysisMode: "VISION_SCREENSHOT" },
+          { headers: { "Cache-Control": "no-store" } });
+      } catch (error) {
+        console.error("Pocket screenshot AI analysis failed", String(error));
+        return Response.json({ error: "AI analysis unavailable" }, { status: 502 });
+      }
+    }
     if(request.method==="GET"&&url.pathname==="/brain/review"){
       if(!env.ANALYSIS_KV)return Response.json({error:"ANALYSIS_KV binding is missing"},{status:503});
       const date=url.searchParams.get("date");
