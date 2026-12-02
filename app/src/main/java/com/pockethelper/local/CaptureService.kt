@@ -30,13 +30,25 @@ class CaptureService : Service() {
     private var lastAnalysis = 0L
     @Volatile private var analysisRequested = false
     private val candleTimerHandler = Handler(Looper.getMainLooper())
+    private val captureWatchdog = Runnable {
+        if (analysisRequested) {
+            analysisRequested = false
+            getSharedPreferences("capture", MODE_PRIVATE).edit()
+                .putString("analysis_state", "ERROR")
+                .putString("last_error", "স্ক্রিন ক্যাপচার থেকে ৮ সেকেন্ডের মধ্যে নতুন ফ্রেম পাওয়া যায়নি। Pocket Option চার্ট সামনে রাখুন এবং Screen capture চালু আছে কি না দেখুন।")
+                .apply()
+            sendBroadcast(Intent(ACTION_ANALYSIS).setPackage(packageName))
+        }
+    }
     private val candleTimer = object : Runnable {
         override fun run() {
             analysisRequested = true
+            candleTimerHandler.removeCallbacks(captureWatchdog)
+            candleTimerHandler.postDelayed(captureWatchdog, 8_000L)
             val store = getSharedPreferences("capture", MODE_PRIVATE)
             val targetStart = ((System.currentTimeMillis() / 60_000L) + 1L) * 60_000L
             store.edit().putLong("scheduled_target_ms", targetStart)
-                .putString("analysis_state", "ANALYZING").apply()
+                .putString("analysis_state", "ANALYZING").putString("last_error", "").apply()
             sendBroadcast(Intent(ACTION_ANALYSIS).setPackage(packageName))
             candleTimerHandler.postDelayed(this, 60_000L)
         }
@@ -60,9 +72,11 @@ class CaptureService : Service() {
             if (intent?.action == ACTION_ANALYZE_NOW) {
                 lastAnalysis = 0L
                 analysisRequested = true
+                candleTimerHandler.removeCallbacks(captureWatchdog)
+                candleTimerHandler.postDelayed(captureWatchdog, 8_000L)
                 getSharedPreferences("capture", MODE_PRIVATE).edit()
                     .putLong("scheduled_target_ms", 0L)
-                    .putString("analysis_state", "ANALYZING").apply()
+                    .putString("analysis_state", "ANALYZING").putString("last_error", "").apply()
                 sendBroadcast(Intent(ACTION_ANALYSIS).setPackage(packageName))
             }
             return START_NOT_STICKY
@@ -99,11 +113,12 @@ class CaptureService : Service() {
                 getSharedPreferences("capture", MODE_PRIVATE).edit()
                     .putString("last_error", "ফ্লোটিং বাটনের অনুমতি এই অ্যাপের জন্য চালু নেই। অ্যাপের Floating button চাপুন।").apply()
             }
-            // Prepare a vision decision around 20 seconds before each device-clock minute boundary.
-            // This assumes the broker's candle clock is aligned with the device clock; the screenshot
-            // model still validates the visible 1m setup and the signal is not guaranteed to arrive on time.
+            // Start the request at second 20, giving the AI about 40 seconds to finish
+            // before the next device-clock minute boundary. A typical 15-20 second response
+            // therefore arrives about 20-25 seconds before that boundary.
+            // This assumes the broker candle clock is aligned with the device clock.
             val nowForSchedule = System.currentTimeMillis()
-            var firstDelay = 40_000L - (nowForSchedule % 60_000L)
+            var firstDelay = 20_000L - (nowForSchedule % 60_000L)
             if (firstDelay < 1_000L) firstDelay += 60_000L
             candleTimerHandler.postDelayed(candleTimer, firstDelay)
 
@@ -115,6 +130,7 @@ class CaptureService : Service() {
                 }
                 val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
                 analysisRequested = false
+                candleTimerHandler.removeCallbacks(captureWatchdog)
                 try {
                     val plane = image.planes[0]
                     val paddedWidth = plane.rowStride / plane.pixelStride
@@ -143,7 +159,7 @@ class CaptureService : Service() {
                         .putLong("last_frame_ms", now)
                         .putString("last_result", result.encode())
                         .putString("analysis_state", "READY")
-                        .putString("last_error", "")
+                        .putString("last_error", if (result.signal == "WAIT") result.note else "")
                     if (result.signal == "CALL" || result.signal == "PUT") {
                         edit.putLong("signal_since_ms", now)
                     }
@@ -176,6 +192,7 @@ class CaptureService : Service() {
     override fun onDestroy() {
         getSharedPreferences("capture", MODE_PRIVATE).edit().putBoolean("capture_active", false).apply()
         candleTimerHandler.removeCallbacks(candleTimer)
+        candleTimerHandler.removeCallbacks(captureWatchdog)
         display?.release()
         reader?.close()
         projectionCallback?.let { projection?.unregisterCallback(it) }
