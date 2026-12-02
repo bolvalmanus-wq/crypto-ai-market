@@ -28,13 +28,13 @@ data class Signal(
  * It only evaluates complete, validated OHLC candles; it does not fetch market data.
  */
 object SignalEngine {
-    // EMA50 needs at least one full period of input. This is not a fully warmed-up EMA.
-    private const val REQUIRED_CANDLES = 50
+    // Use the visible chart history; EMA50 is provisional when fewer than 50 samples exist.
+    private const val REQUIRED_CANDLES = 30
     private const val DEFAULT_TIMEFRAME_MS = 60_000L
 
     fun evaluate(candles: List<Candle>, timeframeMillis: Long = DEFAULT_TIMEFRAME_MS): Signal {
         if (timeframeMillis <= 0L) return wait("টাইমফ্রেম সঠিক নয়।")
-        if (candles.size < REQUIRED_CANDLES) return wait("EMA50 যাচাইয়ের জন্য কমপক্ষে ৫০টি ধারাবাহিক ক্যান্ডেল দরকার।")
+        if (candles.size < REQUIRED_CANDLES) return wait("EMA50 যাচাইয়ের জন্য কমপক্ষে ৩০টি ধারাবাহিক ক্যান্ডেল দরকার।")
 
         // Validate the full supplied sequence; don't hide gaps by truncating the input.
         val sample = candles
