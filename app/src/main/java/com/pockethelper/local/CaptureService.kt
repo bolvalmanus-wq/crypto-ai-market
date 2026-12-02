@@ -83,7 +83,13 @@ class CaptureService : Service() {
                     padded.copyPixelsFromBuffer(plane.buffer)
                     val frame = Bitmap.createBitmap(padded, 0, 0, dm.widthPixels, dm.heightPixels)
                     padded.recycle()
-                    val result = ChartAnalyzer.analyze(frame)
+                    val marketMode = if (getSharedPreferences("capture", MODE_PRIVATE).getInt("market_mode", 0) == 1) "OTC" else "NORMAL"
+                    image.close()
+                    val result = try { AiChartAnalyzer.analyze(frame, marketMode) }
+                        catch (aiError: Exception) {
+                            ChartResult("WAIT", 0, 0, 50.0, 0.0, 0.0, "অজানা",
+                                "AI বিশ্লেষণ ব্যর্থ: " + (aiError.message ?: "নেটওয়ার্ক সমস্যা"))
+                        }
                     frame.recycle()
                     lastAnalysis = now
                     val store = getSharedPreferences("capture", MODE_PRIVATE)
