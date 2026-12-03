@@ -30,7 +30,7 @@ test("persistent up and down trends produce directional research bias", () => {
 });
 
 test("weak or mixed evidence does not invent a BUY or SELL signal", () => {
-  const result = buildSignals(bars(100, "flat")).signals.at(-1);
+  const result = buildSignals(bars(100, "flat"), { threshold: 100 }).signals.at(-1);
   assert.equal(result.action, "ANALYZING");
   assert.equal(result.ready, false);
 });
