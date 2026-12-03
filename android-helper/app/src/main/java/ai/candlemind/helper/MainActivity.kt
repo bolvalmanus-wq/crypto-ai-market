@@ -18,6 +18,12 @@ class MainActivity : Activity() {
     private val overlayRequest = 4103
     private lateinit var status: TextView
     private lateinit var endpointInput: EditText
+    private lateinit var leftInput: EditText
+    private lateinit var topInput: EditText
+    private lateinit var rightInput: EditText
+    private lateinit var bottomInput: EditText
+    private lateinit var highPriceInput: EditText
+    private lateinit var lowPriceInput: EditText
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,44 +31,32 @@ class MainActivity : Activity() {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(28, 32, 28, 32)
+            setPadding(24, 24, 24, 24)
         }
         status = TextView(this).apply {
-            text = "CANDLEMIND Helper\n\nওয়েব অ্যাপের HTTPS মূল ঠিকানা দিন। Screen capture-এর OCR ওয়েবে পাঠানো হবে; ক্যান্ডেল ক্যালিব্রেশন না হওয়া পর্যন্ত ফলাফল WAIT থাকবে।"
-            textSize = 16f
+            text = "CANDLEMIND Helper\n\nচার্টের ক্যান্ডেল এলাকা ও দৃশ্যমান প্রাইস-স্কেল একবার সেট করুন। স্ক্রিন বিশ্লেষণ পরীক্ষামূলক; ক্যালিব্রেশন/ডেটা দুর্বল হলে WAIT থাকবে।"
+            textSize = 15f
         }
-        endpointInput = EditText(this).apply {
-            hint = "https://your-candlemind-site.pages.dev"
-            setSingleLine(true)
-            inputType = android.text.InputType.TYPE_TEXT_VARIATION_URI
-            setText(prefs.getString("web_base_url", ""))
-        }
-        val saveEndpoint = Button(this).apply {
-            text = "ওয়েব ঠিকানা সংরক্ষণ"
-            setOnClickListener {
-                val value = endpointInput.text.toString().trim().trimEnd('/')
-                if (!value.startsWith("https://") || value.contains("/api/")) {
-                    status.text = "সঠিক HTTPS ওয়েব অ্যাপের মূল ঠিকানা দিন (API path ছাড়া)।"
-                } else {
-                    prefs.edit().putString("web_base_url", value).apply()
-                    status.text = "ওয়েব ঠিকানা সংরক্ষিত। Capture চালু করলে সংযোগ পরীক্ষা হবে।"
-                }
-            }
+        endpointInput = field("ওয়েব অ্যাপ HTTPS মূল ঠিকানা", "https://your-candlemind-site.pages.dev", prefs.getString("web_base_url", "") ?: "")
+        leftInput = field("Chart left (0–1)", "0.08", prefs.getString("chart_left", "0.08") ?: "0.08")
+        topInput = field("Chart top (0–1)", "0.12", prefs.getString("chart_top", "0.12") ?: "0.12")
+        rightInput = field("Chart right (0–1)", "0.88", prefs.getString("chart_right", "0.88") ?: "0.88")
+        bottomInput = field("Chart bottom (0–1)", "0.78", prefs.getString("chart_bottom", "0.78") ?: "0.78")
+        highPriceInput = field("চার্টের উপরের দৃশ্যমান দাম", "যেমন 68000", prefs.getString("chart_top_price", "") ?: "")
+        lowPriceInput = field("চার্টের নিচের দৃশ্যমান দাম", "যেমন 67000", prefs.getString("chart_bottom_price", "") ?: "")
+        val save = Button(this).apply {
+            text = "ওয়েব ঠিকানা ও চার্ট ক্যালিব্রেশন সংরক্ষণ"
+            setOnClickListener { saveSettings() }
         }
         val overlayButton = Button(this).apply {
             text = "১. Floating overlay অনুমতি"
             setOnClickListener { requestOverlayPermission() }
         }
         val captureButton = Button(this).apply {
-            text = "২. Screen capture ও web link চালু করুন"
+            text = "২. Screen capture চালু করুন"
             setOnClickListener {
-                val url = endpointInput.text.toString().trim()
-                if (!url.startsWith("https://")) {
-                    status.text = "আগে HTTPS ওয়েব ঠিকানা সংরক্ষণ করুন।"
-                } else {
-                    prefs.edit().putString("web_base_url", url.trimEnd('/')).apply()
-                    requestCapture()
-                }
+                if (!saveSettings()) return@setOnClickListener
+                requestCapture()
             }
         }
         val stopButton = Button(this).apply {
@@ -74,18 +68,48 @@ class MainActivity : Activity() {
             }
         }
         layout.addView(status)
-        layout.addView(endpointInput)
-        layout.addView(saveEndpoint)
-        layout.addView(overlayButton)
-        layout.addView(captureButton)
-        layout.addView(stopButton)
+        listOf(endpointInput, leftInput, topInput, rightInput, bottomInput, highPriceInput, lowPriceInput).forEach(layout::addView)
+        layout.addView(save); layout.addView(overlayButton); layout.addView(captureButton); layout.addView(stopButton)
         setContentView(layout)
+    }
+
+    private fun field(label: String, hintText: String, value: String): EditText =
+        EditText(this).apply {
+            hint = "$label ($hintText)"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setText(value)
+        }
+
+    private fun saveSettings(): Boolean {
+        val base = endpointInput.text.toString().trim().trimEnd('/')
+        val l = leftInput.text.toString().toFloatOrNull()
+        val t = topInput.text.toString().toFloatOrNull()
+        val r = rightInput.text.toString().toFloatOrNull()
+        val b = bottomInput.text.toString().toFloatOrNull()
+        val hi = highPriceInput.text.toString().replace(",", "").trim().toDoubleOrNull()
+        val lo = lowPriceInput.text.toString().replace(",", "").trim().toDoubleOrNull()
+        if (!base.startsWith("https://") || base.contains("/api/")) {
+            status.text = "সঠিক HTTPS ওয়েব অ্যাপের মূল ঠিকানা দিন (API path ছাড়া)।"; return false
+        }
+        if (l == null || t == null || r == null || b == null || l < 0f || t < 0f ||
+            r > 1f || b > 1f || r - l < 0.2f || b - t < 0.15f ||
+            hi == null || lo == null || !hi.isFinite() || !lo.isFinite() || hi <= lo) {
+            status.text = "চার্টের ROI 0–1 অনুপাতে দিন এবং উপরের দাম নিচের দামের চেয়ে বড় দিন।"; return false
+        }
+        getSharedPreferences("candlemind", Context.MODE_PRIVATE).edit()
+            .putString("web_base_url", base)
+            .putString("chart_left", l.toString()).putString("chart_top", t.toString())
+            .putString("chart_right", r.toString()).putString("chart_bottom", b.toString())
+            .putString("chart_top_price", hi.toString()).putString("chart_bottom_price", lo.toString())
+            .apply()
+        status.text = "সেটিংস সংরক্ষিত। ক্যান্ডেল রঙ/জ্যামিতি এখনো পরীক্ষামূলক; ভুল শনাক্ত হলে WAIT দেখাবে।"
+        return true
     }
 
     private fun requestOverlayPermission() {
         if (Settings.canDrawOverlays(this)) {
-            status.text = "Overlay permission আগে থেকেই চালু আছে।"
-            return
+            status.text = "Overlay permission আগে থেকেই চালু আছে."; return
         }
         startActivityForResult(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")), overlayRequest)
     }
@@ -93,8 +117,7 @@ class MainActivity : Activity() {
     private fun requestCapture() {
         if (!Settings.canDrawOverlays(this)) {
             status.text = "আগে Overlay permission চালু করুন।"
-            requestOverlayPermission()
-            return
+            requestOverlayPermission(); return
         }
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startActivityForResult(manager.createScreenCaptureIntent(), captureRequest)
@@ -115,7 +138,7 @@ class MainActivity : Activity() {
                 }
                 startForegroundService(serviceIntent)
                 startService(Intent(this, FloatingOverlayService::class.java))
-                status.text = "Screen capture চলছে। ওয়েব সংযোগ ও OCR status overlay-তে দেখা যাবে।"
+                status.text = "Screen capture চলছে। চার্ট ক্যালিব্রেশন ও ডেটা যাচাই শেষে শুধু তখনই signal সম্ভব; অন্যথায় WAIT।"
             } else status.text = "Screen capture অনুমতি দেওয়া হয়নি।"
         }
     }
