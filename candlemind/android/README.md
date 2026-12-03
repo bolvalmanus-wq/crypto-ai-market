@@ -5,7 +5,7 @@ Open this directory as an Android Studio project.
 ## Build configuration
 The Android client reads the API token from a Gradle project property; no credential is committed to source control.
 
-Create a local `gradle.properties` file in this directory (it is ignored by Git) and add:
+Add the property to your user-level Gradle file (`~/.gradle/gradle.properties` on macOS/Linux, or `%USERPROFILE%\\.gradle\\gradle.properties` on Windows), not to a committed project file:
 
 ```properties
 CANDLEMIND_APP_TOKEN=the_value_of_your_cloudflare_APP_TOKEN
