@@ -25,6 +25,7 @@ test("replay labels each candle with exactly the following candle outcome", () =
   assert.equal(result.records[0].nextTimestamp, bars[1].timestamp);
   assert.equal(result.records[0].nextOutcome, "UP");
   assert.ok(result.records[0].signal);
+  assert.ok(result.records.every(record => ["BUY", "SELL", "ANALYZING"].includes(record.signal.action)));
   assert.equal(result.signalStats.evaluated, result.signalStats.buy + result.signalStats.sell);
   assert.ok(result.signalStatsBySplit.test);
   assert.equal(result.methodology.lookAheadFeatures, false);
