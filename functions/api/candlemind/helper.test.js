@@ -88,3 +88,40 @@ test("rejects candles that do not match the currently forming minute", async () 
   assert.equal(body.decision, "WAIT");
   assert.equal(body.reason, "CANDLE_TIMESTAMP_MISMATCH");
 });
+
+
+test("qualified rising M1 candles can return a research-only BUY", async () => {
+  const capturedAt = Date.now();
+  const candles = Array.from({ length: 45 }, (_, i) => {
+    const open = 100 + i;
+    return {
+      timestamp: capturedAt - 35_000 - (44 - i) * 60_000,
+      open, high: open + 1, low: open, close: open + 1, volume: 100
+    };
+  });
+  const response = await onRequestPost({ request: request({
+    capturedAt: new Date(capturedAt).toISOString(),
+    kind: "calibrated_ohlc",
+    chartCalibrated: true,
+    chartConfidence: 0.95,
+    timeframeSeconds: 60,
+    secondsToClose: 25,
+    candles
+  }) });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.status, "RESEARCH_SIGNAL");
+  assert.equal(body.decision, "BUY");
+  assert.equal(body.signalIsTradeInstruction, false);
+  assert.equal(body.chartDataReady, true);
+});
+
+test("rejects payloads larger than the helper contract", async () => {
+  const oversized = new Request("https://example.test/api/candlemind/helper", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ capturedAt: new Date().toISOString(), padding: "x".repeat(49_000) })
+  });
+  const response = await onRequestPost({ request: oversized });
+  assert.equal(response.status, 413);
+});
