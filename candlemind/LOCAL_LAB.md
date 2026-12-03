@@ -5,14 +5,14 @@ Open `/candlemind/lab.html` on the deployed static site or serve the repository 
 ## Import
 - CSV headers: `timestamp,open,high,low,close,volume` (volume optional).
 - JSON: an array of candle objects, or an object containing a `bars` array.
-- Timestamps: ISO-8601 strings or Unix milliseconds. Numeric timestamps are interpreted as milliseconds.
+- Timestamps: ISO-8601 strings, Unix seconds, or Unix milliseconds. Numeric timestamps below 1e12 are treated as Unix seconds and normalized to milliseconds.
 - Rows must be oldest-first, unique, strictly increasing, internally consistent OHLC, and represent closed candles.
 - Select the correct symbol, timeframe, market class (`REGULAR` or `OTC`), and source label before analysis. Never label regular-market data as OTC.
 
 ## Results
-The lab reports data quality, UP/DOWN/FLAT next-candle labels, historical pattern sample statistics, and the latest supported indicator values. It can export the replay result as JSON.
+The lab reports data quality, UP/DOWN/FLAT next-candle labels, historical pattern sample statistics, a research-only BUY/SELL/WAIT rule score, chronological train/validation/test hit-rate summaries, and the latest supported indicator values. It can export the replay result as JSON.
 
-The replay uses current-and-prior candle features and reads the next candle only for outcome labeling. Pattern hit rates are descriptive sample statistics, not calibrated probabilities, live forecasts, or guarantees. Small samples and regime changes can make rates misleading. Use chronological out-of-sample evaluation before considering any model deployment.
+The replay uses current-and-prior candle features and reads the next candle only for outcome labeling. Pattern and rule-signal hit rates are descriptive sample statistics, not calibrated probabilities, live forecasts, or guarantees. The current signal strength score is not a win probability. Small samples and regime changes can make rates misleading. Use chronological out-of-sample evaluation before considering any model deployment.
 
 ## Scope and limitations
 - No external market API is called.
