@@ -137,7 +137,7 @@ function replayCandles(bars, options = {}) {
     schema: "candlemind-replay-v1",
     valid: true,
     candleCount: data.length,
-    market: String(options.market || "unspecified").toUpperCase(),
+    market: String(options.market || "unspecified"),
     timeframe: options.timeframe || "unspecified",
     source: options.source || "unspecified",
     records,
