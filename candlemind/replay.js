@@ -6,6 +6,7 @@ import { analyzeStudies, validBars } from "./indicators.js";
 
 const number = value => Number(value);
 const clampLimit = value => Number.isInteger(value) && value > 0 ? value : 2000;
+const safeRate = (hits, total) => total ? hits / total : null;
 
 function classifyOutcome(bar, threshold) {
   const body = number(bar.close) - number(bar.open);
@@ -44,6 +45,17 @@ function summarizePatterns(records) {
  * @param {Object} options { maxBars, atrPeriod, flatAtrFraction, minMoveAbs }
  * @returns {Object} replay dataset and descriptive pattern outcome statistics
  */
+function chronologicalSplit(records, ratios = {}) {
+  const trainRatio = Number.isFinite(ratios.train) ? ratios.train : 0.7;
+  const validationRatio = Number.isFinite(ratios.validation) ? ratios.validation : 0.15;
+  if (trainRatio <= 0 || validationRatio < 0 || trainRatio + validationRatio >= 1) {
+    throw new RangeError("Split ratios must be positive and leave a non-empty test partition");
+  }
+  const trainEnd = Math.floor(records.length * trainRatio);
+  const validationEnd = trainEnd + Math.floor(records.length * validationRatio);
+  return { train: records.slice(0, trainEnd), validation: records.slice(trainEnd, validationEnd), test: records.slice(validationEnd), shuffled: false };
+}
+
 function replayCandles(bars, options = {}) {
   if (!validBars(bars)) {
     return { schema: "candlemind-replay-v1", valid: false, error: "Invalid OHLCV input", records: [], patternStats: [] };
@@ -97,7 +109,7 @@ function replayCandles(bars, options = {}) {
     candleCount: data.length,
     records,
     overall,
-    patternStats: summarizePatterns(records),
+    patternStats: summarizePatterns(records),\n    chronologicalSplit: options.includeSplit === false ? null : chronologicalSplit(records, options.splitRatios),
     methodology: {
       featureTiming: "Features at index i use bars 0..i only",
       outcomeTiming: "The next candle i+1 is used only for outcome labeling",
@@ -110,4 +122,4 @@ function replayCandles(bars, options = {}) {
   };
 }
 
-export { replayCandles, classifyOutcome, summarizePatterns };
+export { replayCandles, classifyOutcome, summarizePatterns, chronologicalSplit };
