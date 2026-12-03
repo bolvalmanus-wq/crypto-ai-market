@@ -47,6 +47,22 @@ async function analyze(){
 }
 $("file").addEventListener("change",()=>{$("analyze").disabled=!$("file").files.length;$("analyze").textContent=$("file").files.length?"বিশ্লেষণ শুরু করুন":"ফাইল নির্বাচন করুন";});
 $("analyze").addEventListener("click",analyze);
+$("otcFetch").addEventListener("click",async()=>{
+ const button=$("otcFetch");button.disabled=true;
+ try{
+  const symbol=$("symbol").value.trim().toUpperCase();
+  const tfMap={"1M":60,"5M":300,"15M":900,"30M":1800,"1H":3600,"4H":14400};
+  const tf=tfMap[$("timeframe").value];
+  $("status").textContent="তৃতীয় পক্ষের OTC feed থেকে closed candles আনা হচ্ছে…";
+  const response=await fetch("/api/candlemind/otc?symbol="+encodeURIComponent(symbol)+"&tf="+tf+"&limit=300",{headers:{Accept:"application/json"},cache:"no-store"});
+  const payload=await response.json();
+  if(!response.ok)throw new Error(payload.error+(payload.setup?" — "+payload.setup:"")+(payload.detail?" — "+payload.detail:""));
+  $("market").value="OTC";$("source").value=payload.metadata.source;
+  runAnalysis(payload.bars,{symbol:payload.metadata.symbol,timeframe:$("timeframe").value,market:"OTC",source:payload.metadata.source});
+  $("status").textContent="OTC feed থেকে "+payload.bars.length+"টি closed candle এসেছে। Provider gaps: "+(payload.metadata.providerGaps?.missingBars??"অজানা")+". ব্রোকার চার্টের সঙ্গে symbol/time/price মিলিয়ে নিন।";
+ }catch(error){$("status").textContent="OTC ডেটা আনা যায়নি: "+(error?.message||"অজানা ত্রুটি");}
+ finally{button.disabled=false;}
+});
 $("demo").addEventListener("click",()=>{
  const bars=createDemoBars();
  $("symbol").value="DEMO-ASSET";$("timeframe").value="1M";$("market").value="DEMO";
