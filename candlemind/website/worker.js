@@ -159,13 +159,13 @@ async function saveKey(request, env) {
     await env.CANDLEMIND_KEYS.put("ACTIVE_API_KEY", encrypted);
     await env.CANDLEMIND_KEYS.put("ACTIVE_PROVIDER", provider);
     return response({ success: true, provider });
-  } catch {
-    return response({ success: false, error: "API Key এনক্রিপ্ট করে সংরক্ষণ করা যায়নি।" }, 500);
+  } catch (e) {
+    return response({ success: false, error: "API Key সংরক্ষণ ব্যর্থ: " + (e.message || "অজানা encryption/KV সমস্যা") }, 500);
   }
 }
 
 async function analyze(request, env) {
-  if (!await authorized(request, env)) return response({ success: false, error: "অননুমোদিত অ্যাপ অনুরোধ।" }, 401);
+  if (!await authorized(request, env) && !adminAuthorized(request, env)) return response({ success: false, error: "অননুমোদিত অনুরোধ। Admin পাসওয়ার্ড দিয়ে Scanner খুলুন।" }, 401);
   if (!env.CANDLEMIND_KEYS || !env.API_KEY_ENCRYPTION_SECRET) return response({ success: false, error: "সার্ভার কনফিগারেশন অসম্পূর্ণ।" }, 500);
   const length = Number(request.headers.get("Content-Length") || 0);
   if (length > 12 * 1024 * 1024) return response({ success: false, error: "Request body অতিরিক্ত বড়।" }, 413);
@@ -228,6 +228,10 @@ export default {
     if ((url.pathname === "/" || url.pathname === "/index.html") && env.ASSETS) {
       if (!adminAuthorized(request, env)) return adminChallenge();
       return env.ASSETS.fetch(new Request(new URL("/index.html", url), { method: "GET" }));
+    }
+    if ((url.pathname === "/admin" || url.pathname === "/admin/") && env.ASSETS) {
+      if (!adminAuthorized(request, env)) return adminChallenge();
+      return env.ASSETS.fetch(new Request(new URL("/admin.html", url), { method: "GET" }));
     }
     return response({ success: false, error: "Not found." }, 404);
   }
