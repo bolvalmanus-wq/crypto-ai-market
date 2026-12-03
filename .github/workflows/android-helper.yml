@@ -1,5 +1,9 @@
 name: CANDLEMIND Android Helper Build
 
+concurrency:
+  group: candlemind-android-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [candlemind-ai-v1]
