@@ -67,7 +67,6 @@ object HelperApi {
         if (!base.startsWith("https://")) {
             broadcast(context, "WAIT", "WEB_URL_NOT_CONFIGURED", false); return
         }
-        lastSendMs = now
         executor.execute {
             var connection: HttpURLConnection? = null
             try {
