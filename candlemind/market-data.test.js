@@ -47,7 +47,8 @@ test("reconciliation prevents combining different symbols, markets or candle bou
 
 test("timeframe parser supports seconds through days", () => {
   assert.equal(timeframeMilliseconds("30S"), 30000);
-  assert.equal(timeframeMilliseconds("M1"), null);
+  assert.equal(timeframeMilliseconds("M1"), 60000);
+  assert.equal(timeframeMilliseconds("H4"), 14400000);
   assert.equal(timeframeMilliseconds("5M"), 300000);
   assert.equal(timeframeMilliseconds("1H"), 3600000);
 });
