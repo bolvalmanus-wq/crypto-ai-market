@@ -3,6 +3,7 @@ import { replayCandles } from "./replay.js";
 import { analyzeStudies } from "./indicators.js";
 import { parseCandleFile } from "./import.js";
 import { buildSignals } from "./signal.js";
+import { createDemoBars } from "./demo-data.js";
 const $=id=>document.getElementById(id);
 let lastResult=null;
 function showStats(normalized,replay){
@@ -23,15 +24,11 @@ function showStats(normalized,replay){
  $("currentReasons").textContent=current.reasons.join(" | ");
  const split=replay.signalStatsBySplit;
  $("signalRows").innerHTML=["train","validation","test"].map(name=>{const s=split[name];const rate=s.directionalHitRate===null?"—":(s.directionalHitRate*100).toFixed(1)+"%";return "<tr><td>"+name+"</td><td>"+s.evaluated+"</td><td>"+s.buy+"</td><td>"+s.sell+"</td><td>"+s.correct+"</td><td>"+s.incorrect+"</td><td>"+s.flat+"</td><td>"+rate+"</td></tr>";}).join("");
- $("signals").hidden=false;
 }
-async function analyze(){
- const file=$("file").files[0];if(!file)return;
- $("analyze").disabled=true;$("status").textContent="ফাইল যাচাই ও replay চলছে…";
+function runAnalysis(bars,metadata){
+ $("status").textContent="ফাইল যাচাই ও replay চলছে…";
  try{
-  const raw=await file.text();
-  const bars=parseCandleFile(raw,file.name);
-  const normalized=normalizeBars(bars,{symbol:$("symbol").value,timeframe:$("timeframe").value,market:$("market").value,source:$("source").value});
+  const normalized=normalizeBars(bars,metadata);
   if(!normalized.valid)throw new Error(normalized.error+(normalized.row!==undefined?" (row "+(normalized.row+1)+")":""));
   const replay=replayCandles(normalized.bars,{market:normalized.metadata.market,timeframe:normalized.metadata.timeframe,source:normalized.metadata.source});
   if(!replay.valid)throw new Error(replay.error);
@@ -40,8 +37,30 @@ async function analyze(){
   $("status").textContent="সফল: "+normalized.bars.length+"টি closed candle যাচাই হয়েছে। ফলাফল লোকাল ব্রাউজারেই তৈরি হয়েছে।";
   $("export").disabled=false;
  }catch(error){lastResult=null;$("status").textContent="বিশ্লেষণ করা যায়নি: "+(error?.message||"অজানা ত্রুটি");$("export").disabled=true;}
+}
+async function analyze(){
+ const file=$("file").files[0];if(!file)return;
+ $("analyze").disabled=true;
+ try{const bars=parseCandleFile(await file.text(),file.name);runAnalysis(bars,{symbol:$("symbol").value,timeframe:$("timeframe").value,market:$("market").value,source:$("source").value});}
+ catch(error){lastResult=null;$("status").textContent="বিশ্লেষণ করা যায়নি: "+(error?.message||"অজানা ত্রুটি");$("export").disabled=true;}
  finally{$("analyze").disabled=false;}
 }
 $("file").addEventListener("change",()=>{$("analyze").disabled=!$("file").files.length;$("analyze").textContent=$("file").files.length?"বিশ্লেষণ শুরু করুন":"ফাইল নির্বাচন করুন";});
 $("analyze").addEventListener("click",analyze);
+$("demo").addEventListener("click",()=>{
+ const bars=createDemoBars();
+ $("symbol").value="DEMO-ASSET";$("timeframe").value="1M";$("market").value="DEMO";
+ $("source").value="Synthetic demo data — NOT a live market feed";
+ runAnalysis(bars,{symbol:"DEMO-ASSET",timeframe:"1M",market:"DEMO",source:"Synthetic demo data — NOT a live market feed"});
+ $("status").textContent="Demo data বিশ্লেষণ হয়েছে। এটি কৃত্রিম ডেটা, বাস্তব মার্কেট নয়।";
+});
+$("template").addEventListener("click",()=>{
+ const rows=[
+  {timestamp:"2024-01-01T00:00:00.000Z",open:100,high:101,low:99.5,close:100.5,volume:1200},
+  {timestamp:"2024-01-01T00:01:00.000Z",open:100.5,high:101.4,low:100.2,close:101.1,volume:1350},
+  {timestamp:"2024-01-01T00:02:00.000Z",open:101.1,high:101.3,low:100.4,close:100.7,volume:980}
+ ];
+ const blob=new Blob([JSON.stringify({bars:rows},null,2)],{type:"application/json"});
+ const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="candlemind-candle-template.json";a.click();URL.revokeObjectURL(url);
+});
 $("export").addEventListener("click",()=>{if(!lastResult)return;const blob=new Blob([JSON.stringify(lastResult,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="candlemind-replay-results.json";a.click();URL.revokeObjectURL(url);});
