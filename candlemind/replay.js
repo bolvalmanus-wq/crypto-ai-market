@@ -3,6 +3,7 @@
 // The following candle is read only to label the outcome, never as a feature.
 import { analyzeCandles } from "./candle-lab.js";
 import { analyzeStudies, validBars } from "./indicators.js";
+import { buildSignals } from "./signal.js";
 
 const number = value => Number(value);
 const clampLimit = value => Number.isInteger(value) && value > 0 ? value : 2000;
@@ -70,6 +71,7 @@ function replayCandles(bars, options = {}) {
   const minMoveAbs = Number.isFinite(options.minMoveAbs) && options.minMoveAbs >= 0 ? options.minMoveAbs : 0;
   const candleLab = analyzeCandles(data);
   const studyResult = analyzeStudies(data, { period: atrPeriod });
+  const signalResult = buildSignals(data);
   const records = [];
 
   for (let i = 0; i < data.length - 1; i++) {
@@ -96,6 +98,17 @@ function replayCandles(bars, options = {}) {
   }
 
   const directional = records.filter(record => record.nextOutcome !== "FLAT");
+  const signalRecords = records.filter(record => record.signal?.ready && record.signal.action !== "WAIT");
+  const signalStats = {
+    evaluated: signalRecords.length,
+    buy: signalRecords.filter(record => record.signal.action === "BUY").length,
+    sell: signalRecords.filter(record => record.signal.action === "SELL").length,
+    correct: signalRecords.filter(record => (record.signal.action === "BUY" && record.nextOutcome === "UP") || (record.signal.action === "SELL" && record.nextOutcome === "DOWN")).length,
+    incorrect: signalRecords.filter(record => (record.signal.action === "BUY" && record.nextOutcome === "DOWN") || (record.signal.action === "SELL" && record.nextOutcome === "UP")).length,
+    flat: signalRecords.filter(record => record.nextOutcome === "FLAT").length
+  };
+  signalStats.directionalHitRate = signalStats.correct + signalStats.incorrect
+    ? signalStats.correct / (signalStats.correct + signalStats.incorrect) : null;
   const overall = {
     evaluated: records.length,
     up: records.filter(record => record.nextOutcome === "UP").length,
