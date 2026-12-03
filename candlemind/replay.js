@@ -16,7 +16,7 @@ function classifyOutcome(bar, threshold) {
 function summarizePatterns(records) {
   const totals = new Map();
   for (const record of records) {
-    for (const pattern of record.patterns) {
+    for (const pattern of record.features.patterns) {
       if (pattern.direction === "NEUTRAL") continue;
       const item = totals.get(pattern.id) || {
         id: pattern.id, label: pattern.label, direction: pattern.direction,
