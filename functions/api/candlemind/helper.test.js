@@ -70,11 +70,11 @@ test("calibrated payload with non-chronological candles returns WAIT", async () 
 test("rejects candles that do not match the currently forming minute", async () => {
   const capturedAt = Date.now();
   const candles = Array.from({ length: 40 }, (_, i) => ({
-    timestamp: capturedAt - 35_000 - (39 - i) * 60_000,
+    timestamp: capturedAt - 60_000 - (39 - i) * 60_000,
     open: 100 + i, high: 102 + i, low: 99 + i, close: 101 + i, volume: 0
   }));
-  // The expected current candle starts 35 seconds before capture at T-25.
-  candles[39].timestamp = capturedAt - 60_000;
+  // Sequence is regular, but the last candle is one minute old rather than
+  // the expected 35 seconds old at T-25.
   const response = await onRequestPost({ request: request({
     capturedAt: new Date(capturedAt).toISOString(),
     kind: "calibrated_ohlc",
