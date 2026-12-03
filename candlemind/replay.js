@@ -39,6 +39,27 @@ function summarizePatterns(records) {
   })).sort((a,b) => (b.directionalSamples - a.directionalSamples) || a.id.localeCompare(b.id));
 }
 
+function summarizeSignals(records) {
+  const active = records.filter(record => record.signal?.ready && record.signal.action !== "WAIT");
+  const correct = active.filter(record =>
+    (record.signal.action === "BUY" && record.nextOutcome === "UP") ||
+    (record.signal.action === "SELL" && record.nextOutcome === "DOWN"));
+  const incorrect = active.filter(record =>
+    (record.signal.action === "BUY" && record.nextOutcome === "DOWN") ||
+    (record.signal.action === "SELL" && record.nextOutcome === "UP"));
+  const flat = active.filter(record => record.nextOutcome === "FLAT");
+  return {
+    evaluated: active.length,
+    buy: active.filter(record => record.signal.action === "BUY").length,
+    sell: active.filter(record => record.signal.action === "SELL").length,
+    correct: correct.length,
+    incorrect: incorrect.length,
+    flat: flat.length,
+    directionalHitRate: correct.length + incorrect.length
+      ? correct.length / (correct.length + incorrect.length) : null
+  };
+}
+
 /**
  * Replay confirmed OHLCV bars in chronological order.
  * @param {Array} bars timestamp-ordered OHLCV bars
@@ -98,17 +119,13 @@ function replayCandles(bars, options = {}) {
   }
 
   const directional = records.filter(record => record.nextOutcome !== "FLAT");
-  const signalRecords = records.filter(record => record.signal?.ready && record.signal.action !== "WAIT");
-  const signalStats = {
-    evaluated: signalRecords.length,
-    buy: signalRecords.filter(record => record.signal.action === "BUY").length,
-    sell: signalRecords.filter(record => record.signal.action === "SELL").length,
-    correct: signalRecords.filter(record => (record.signal.action === "BUY" && record.nextOutcome === "UP") || (record.signal.action === "SELL" && record.nextOutcome === "DOWN")).length,
-    incorrect: signalRecords.filter(record => (record.signal.action === "BUY" && record.nextOutcome === "DOWN") || (record.signal.action === "SELL" && record.nextOutcome === "UP")).length,
-    flat: signalRecords.filter(record => record.nextOutcome === "FLAT").length
-  };
-  signalStats.directionalHitRate = signalStats.correct + signalStats.incorrect
-    ? signalStats.correct / (signalStats.correct + signalStats.incorrect) : null;
+  const signalStats = summarizeSignals(records);
+  const split = options.includeSplit === false ? null : chronologicalSplit(records, options.splitRatios);
+  const signalStatsBySplit = split ? {
+    train: summarizeSignals(split.train),
+    validation: summarizeSignals(split.validation),
+    test: summarizeSignals(split.test)
+  } : null;
   const overall = {
     evaluated: records.length,
     up: records.filter(record => record.nextOutcome === "UP").length,
@@ -123,8 +140,9 @@ function replayCandles(bars, options = {}) {
     records,
     overall,
     signalStats,
+    signalStatsBySplit,
     patternStats: summarizePatterns(records),
-    chronologicalSplit: options.includeSplit === false ? null : chronologicalSplit(records, options.splitRatios),
+    chronologicalSplit: split,
     methodology: {
       featureTiming: "Features at index i use bars 0..i only",
       outcomeTiming: "The next candle i+1 is used only for outcome labeling",
@@ -137,4 +155,4 @@ function replayCandles(bars, options = {}) {
   };
 }
 
-export { replayCandles, classifyOutcome, summarizePatterns, chronologicalSplit };
+export { replayCandles, classifyOutcome, summarizePatterns, summarizeSignals, chronologicalSplit };
