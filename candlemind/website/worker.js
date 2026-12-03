@@ -197,7 +197,7 @@ export default {
       return analyze(request, env);
     }
     if (url.pathname === "/health") return response({ success: true, system: "CANDLEMIND AI", status: "online" });
-    if (url.hostname === env.ADMIN_HOST && env.ASSETS) return env.ASSETS.fetch(new Request(new URL("/index.html", url), request));
+    if (url.hostname === env.ADMIN_HOST && env.ASSETS) return env.ASSETS.fetch(new Request(new URL("/index.html", url), { method: "GET" }));
     return response({ success: false, error: "Not found." }, 404);
   }
 };
