@@ -41,14 +41,17 @@ class FloatingOverlayService : Service() {
                     timerLabel = if (seconds in 0..60) {
                         "TIMER ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')} | BARS $count | ${(confidence * 100).toInt()}%"
                     } else "TIMER NOT READ | BARS $count"
-                    // Never carry a previous BUY/SELL into a new screen frame.
-                    // Each frame starts as WAIT until its own server response arrives.
-                    currentDecision = "WAIT"
                     val chartReason = intent.getStringExtra(CaptureService.EXTRA_CHART_REASON)
-                    reasonLabel = if (count < 35 || confidence < 0.80) {
-                        chartReason ?: "CHART_DATA_NOT_READY"
-                    } else {
-                        "WAITING_FOR_THIS_FRAME_SERVER_ANALYSIS"
+                    val signalWindowReady = seconds in 20..30 && count >= 35 && confidence >= 0.80
+                    if (!signalWindowReady) {
+                        // Clear direction as soon as the T-30..T-20 window or
+                        // chart-quality gate is lost. During the same valid
+                        // window, retain the last server-confirmed result while
+                        // the next rate-limited OHLC request is in flight.
+                        currentDecision = "WAIT"
+                        reasonLabel = chartReason ?: "CHART_DATA_NOT_READY_OR_OUTSIDE_SIGNAL_WINDOW"
+                    } else if (currentDecision != "BUY" && currentDecision != "SELL") {
+                        reasonLabel = "WAITING_FOR_SERVER_ANALYSIS"
                     }
                     render()
                 }
