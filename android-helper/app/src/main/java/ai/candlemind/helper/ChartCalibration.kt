@@ -77,7 +77,7 @@ object ChartCalibration {
         }
         if (spans.size < 35) return Result(emptyList(), 0.0, "FEWER_THAN_35_CANDLES_DETECTED")
 
-        val candles = mutableListOf<Map<String, Any>>()
+        val candles = mutableListOf<Pair<Int, Map<String, Any>>>()
         var accepted = 0
         for ((sx, ex) in spans) {
             var bull = 0; var bear = 0
@@ -109,16 +109,32 @@ object ChartCalibration {
             val open = if (dominantBull) toPrice(bodyBottom) else toPrice(bodyTop)
             val close = if (dominantBull) toPrice(bodyTop) else toPrice(bodyBottom)
             if (high < max(open, close) || low > min(open, close) || high <= low) continue
-            candles.add(mapOf(
+            candles.add(((sx + ex) / 2) to mapOf(
                 "open" to open, "high" to high, "low" to low, "close" to close, "volume" to 0
             ))
             accepted++
         }
         if (candles.size < 35) return Result(emptyList(), 0.0, "CANDLE_COLOR_OR_GEOMETRY_CONFIDENCE_LOW")
-        val currentStart = capturedAtMs - (60 - secondsToClose) * 1000L
         val selected = candles.takeLast(80)
-        val ordered = selected.mapIndexed { index, candle ->
-            candle + ("timestamp" to (currentStart - (selected.size - 1 - index) * 60_000L))
+        val centers = selected.map { it.first }
+        val spacings = centers.zipWithNext { a, b -> (b - a).toDouble() }.filter { it > 0 }.sorted()
+        if (spacings.isEmpty()) return Result(emptyList(), 0.0, "CANDLE_SPACING_NOT_DETECTED")
+        val medianSpacing = spacings[spacings.size / 2]
+        val barIndexes = mutableListOf<Int>()
+        var barIndex = 0
+        barIndexes.add(barIndex)
+        for (i in 1 until centers.size) {
+            val ratio = (centers[i] - centers[i - 1]) / medianSpacing
+            val steps = kotlin.math.round(ratio).toInt()
+            if (steps !in 1..1 || kotlin.math.abs(ratio - steps) > 0.28) {
+                return Result(emptyList(), 0.0, "CANDLE_SPACING_OR_MISSING_BAR_UNCERTAIN")
+            }
+            barIndex += steps
+            barIndexes.add(barIndex)
+        }
+        val currentStart = capturedAtMs - (60 - secondsToClose) * 1000L
+        val ordered = selected.mapIndexed { index, pair ->
+            pair.second + ("timestamp" to (currentStart - (barIndexes.last() - barIndexes[index]) * 60_000L))
         }
         val confidence = (accepted.toDouble() / spans.size).coerceIn(0.0, 1.0)
         return Result(ordered, confidence, "SCREEN_OHLC_ESTIMATE_REQUIRES_LIVE_VALIDATION")
