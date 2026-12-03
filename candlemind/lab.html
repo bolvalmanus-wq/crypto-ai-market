@@ -33,8 +33,9 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 <label>Data source<input id="source" value="User supplied CSV/JSON" maxlength="80"></label>
 <label style="grid-column:1/-1">OHLCV CSV বা JSON ফাইল<input id="file" type="file" accept=".csv,.json,application/json,text/csv"></label>
 </div>
+<p class="warn"><strong>নোট:</strong> Demo Data কৃত্রিম—এটি Pocket Option বা লাইভ মার্কেটের ডেটা নয়। নিজের আসল candle data বিশ্লেষণ করতে CSV/JSON ফাইল আপলোড করুন।</p>
 <p><small>CSV header: timestamp,open,high,low,close,volume (volume ঐচ্ছিক)। Timestamp ISO-8601, Unix seconds অথবা Unix milliseconds হতে পারে। JSON: array of candles অথবা { "bars": [...] }।</small></p>
-<button id="analyze" disabled>ফাইল নির্বাচন করুন</button><button id="export" disabled>ফলাফল JSON ডাউনলোড</button>
+<button id="analyze" disabled>ফাইল নির্বাচন করুন</button><button id="demo" type="button">ডেমো ডেটা দিয়ে পরীক্ষা</button><button id="template" type="button">JSON টেমপ্লেট ডাউনলোড</button><button id="export" disabled>ফলাফল JSON ডাউনলোড</button>
 <div id="status" role="status">এখানে ফাইল নির্বাচন করুন। বিশ্লেষণ আপনার ডিভাইসেই হবে।</div>
 </section>
 <section class="panel" id="summary" hidden>
