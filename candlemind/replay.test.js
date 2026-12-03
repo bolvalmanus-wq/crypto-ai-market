@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { replayCandles, classifyOutcome } from "./replay.js";
+import { replayCandles, classifyOutcome, chronologicalSplit } from "./replay.js";
 
 const bars = [
   { timestamp: 1, open: 10, high: 11, low: 9, close: 9.5, volume: 100 },
@@ -25,6 +25,7 @@ test("replay labels each candle with exactly the following candle outcome", () =
   assert.equal(result.records[0].nextTimestamp, bars[1].timestamp);
   assert.equal(result.records[0].nextOutcome, "UP");
   assert.equal(result.methodology.lookAheadFeatures, false);
+  assert.equal(result.market, "unspecified");
 });
 
 test("features for earlier candles do not change when future candles are appended", () => {
@@ -51,4 +52,34 @@ test("maxBars bounds replay workload", () => {
   const result = replayCandles(bars, { maxBars: 3, minMoveAbs: 0 });
   assert.equal(result.candleCount, 3);
   assert.equal(result.records.length, 2);
+});
+
+test("chronological split preserves order and isolates final test segment", () => {
+  const records = Array.from({ length: 20 }, (_, index) => ({ index }));
+  const split = chronologicalSplit(records);
+  assert.equal(split.shuffled, false);
+  assert.equal(split.train[0].index, 0);
+  assert.equal(split.validation[0].index, split.train.length);
+  assert.equal(split.test.at(-1).index, 19);
+  assert.equal(split.train.length + split.validation.length + split.test.length, 20);
+});
+
+test("chronological split rejects invalid ratios", () => {
+  assert.throws(() => chronologicalSplit(bars, { train: 0.8, validation: 0.2 }), RangeError);
+});
+
+test("replay retains explicit market, timeframe and source provenance", () => {
+  const result = replayCandles(bars, { market: "OTC", timeframe: "M1", source: "manual-import" });
+  assert.equal(result.market, "OTC");
+  assert.equal(result.timeframe, "M1");
+  assert.equal(result.source, "manual-import");
+});
+
+test("zero-valued OHLC is handled consistently by both validators", () => {
+  const result = replayCandles([
+    { open: 0, high: 1, low: 0, close: 0.5 },
+    { open: 0.5, high: 1, low: 0.2, close: 0.8 }
+  ]);
+  assert.equal(result.valid, true);
+  assert.equal(result.records.length, 1);
 });
