@@ -1,0 +1,39 @@
+name: CANDLEMIND Android Helper Build
+
+on:
+  push:
+    branches: [candlemind-ai-v1]
+    paths:
+      - "android-helper/**"
+      - ".github/workflows/android-helper.yml"
+  pull_request:
+    paths:
+      - "android-helper/**"
+      - ".github/workflows/android-helper.yml"
+  workflow_dispatch:
+
+jobs:
+  assemble-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Assemble debug APK
+        working-directory: android-helper
+        run: gradle --no-daemon assembleDebug
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: candlemind-helper-debug
+          path: android-helper/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
