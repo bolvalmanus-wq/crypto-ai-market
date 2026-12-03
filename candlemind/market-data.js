@@ -8,7 +8,7 @@ function normalizeBars(input, metadata = {}) {
   const timeframe = String(metadata.timeframe || "").toUpperCase();
   const source = String(metadata.source || "").trim();
   const symbol = String(metadata.symbol || "").trim().toUpperCase();
-  if (!["REGULAR", "OTC"].includes(market)) return { valid: false, error: "market must be REGULAR or OTC", bars: [] };
+  if (!["REGULAR", "OTC", "DEMO"].includes(market)) return { valid: false, error: "market must be REGULAR, OTC or DEMO", bars: [] };
   if (!timeframe || !source || !symbol) return { valid: false, error: "symbol, timeframe and source metadata are required", bars: [] };
   if (!Array.isArray(input) || input.length < 2) return { valid: false, error: "At least two OHLCV rows are required", bars: [] };
 
