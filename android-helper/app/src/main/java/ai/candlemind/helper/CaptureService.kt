@@ -22,7 +22,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** User-approved screen capture. OCR is sent to the web bridge as diagnostics only. */
+/** User-approved capture; chart extraction is gated by explicit ROI and price-scale calibration. */
 class CaptureService : Service() {
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
@@ -35,32 +35,24 @@ class CaptureService : Service() {
         createNotificationChannel()
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("CANDLEMIND screen connection")
-            .setContentText("Screen capture active; OCR and web connection status available.")
+            .setContentText("Screen capture and calibrated chart analysis status.")
             .setSmallIcon(android.R.drawable.ic_menu_view)
-            .setOngoing(true)
-            .build()
+            .setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         } else startForeground(NOTIFICATION_ID, notification)
 
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
-        val resultData = if (Build.VERSION.SDK_INT >= 33) {
-            intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
-        } else {
+        val resultData = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+        else {
             @Suppress("DEPRECATION")
             intent?.getParcelableExtra(EXTRA_RESULT_DATA)
         }
-        if (resultCode == 0 || resultData == null) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
+        if (resultCode == 0 || resultData == null) { stopSelf(); return START_NOT_STICKY }
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projection = manager.getMediaProjection(resultCode, resultData)
         projection?.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() {
-                releaseCapture()
-                stopSelf()
-            }
+            override fun onStop() { releaseCapture(); stopSelf() }
         }, null)
         startCaptureSurface()
         return START_NOT_STICKY
@@ -75,12 +67,11 @@ class CaptureService : Service() {
         imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
         imageReader?.setOnImageAvailableListener({ reader ->
             val frame = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
-            val now = android.os.SystemClock.elapsedRealtime()
-            if (now - lastProcessMs < OCR_INTERVAL_MS || !processing.compareAndSet(false, true)) {
-                frame.close()
-                return@setOnImageAvailableListener
+            val nowElapsed = android.os.SystemClock.elapsedRealtime()
+            if (nowElapsed - lastProcessMs < OCR_INTERVAL_MS || !processing.compareAndSet(false, true)) {
+                frame.close(); return@setOnImageAvailableListener
             }
-            lastProcessMs = now
+            lastProcessMs = nowElapsed
             try {
                 val plane = frame.planes[0]
                 val pixelStride = plane.pixelStride
@@ -93,22 +84,39 @@ class CaptureService : Service() {
                 recognizer.process(InputImage.fromBitmap(cropped, 0))
                     .addOnSuccessListener { result ->
                         val detected = TimerOcr.parse(result.text) ?: -1
+                        val prefs = getSharedPreferences("candlemind", MODE_PRIVATE)
+                        val left = prefs.getString("chart_left", null)?.toFloatOrNull()
+                        val top = prefs.getString("chart_top", null)?.toFloatOrNull()
+                        val right = prefs.getString("chart_right", null)?.toFloatOrNull()
+                        val bottom = prefs.getString("chart_bottom", null)?.toFloatOrNull()
+                        val highPrice = prefs.getString("chart_top_price", null)?.toDoubleOrNull()
+                        val lowPrice = prefs.getString("chart_bottom_price", null)?.toDoubleOrNull()
+                        val capturedAt = System.currentTimeMillis()
+                        val chartResult = if (detected in 20..30 && left != null && top != null &&
+                            right != null && bottom != null && highPrice != null && lowPrice != null) {
+                            ChartCalibration.extract(cropped, left, top, right, bottom, highPrice, lowPrice, capturedAt, detected)
+                        } else null
+
                         sendBroadcast(Intent(ACTION_TIMER_UPDATE).setPackage(packageName)
                             .putExtra(EXTRA_TIMER_SECONDS, detected)
-                            .putExtra(EXTRA_OCR_TEXT, result.text.take(500)))
-                        HelperApi.sendOcr(this, detected, result.text)
+                            .putExtra(EXTRA_OCR_TEXT, result.text.take(500))
+                            .putExtra(EXTRA_CANDLE_COUNT, chartResult?.candles?.size ?: 0)
+                            .putExtra(EXTRA_CHART_CONFIDENCE, chartResult?.confidence ?: 0.0)
+                            .putExtra(EXTRA_CHART_REASON, chartResult?.reason ?: "WAIT_FOR_T_MINUS_30_TO_20_OR_CALIBRATION"))
+
+                        if (chartResult != null && chartResult.candles.size >= 35 && chartResult.confidence >= 0.80) {
+                            HelperApi.sendOhlc(this, capturedAt, detected, chartResult.candles, chartResult.confidence)
+                        } else {
+                            HelperApi.sendOcr(this, detected, result.text, chartResult?.reason ?: "CHART_CALIBRATION_OR_TIMER_NOT_READY")
+                        }
                     }
                     .addOnFailureListener {
                         sendBroadcast(Intent(ACTION_TIMER_UPDATE).setPackage(packageName).putExtra(EXTRA_TIMER_SECONDS, -1))
-                        HelperApi.sendOcr(this, -1, "")
+                        HelperApi.sendOcr(this, -1, "", "TIMER_OCR_FAILED")
                     }
-                    .addOnCompleteListener {
-                        cropped.recycle()
-                        processing.set(false)
-                    }
+                    .addOnCompleteListener { cropped.recycle(); processing.set(false) }
             } catch (_: Exception) {
-                frame.close()
-                processing.set(false)
+                frame.close(); processing.set(false)
             }
         }, null)
         display = projection?.createVirtualDisplay(
@@ -130,11 +138,7 @@ class CaptureService : Service() {
         }
     }
 
-    override fun onDestroy() {
-        releaseCapture()
-        recognizer.close()
-        super.onDestroy()
-    }
+    override fun onDestroy() { releaseCapture(); recognizer.close(); super.onDestroy() }
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
@@ -143,6 +147,9 @@ class CaptureService : Service() {
         const val ACTION_TIMER_UPDATE = "ai.candlemind.helper.TIMER_UPDATE"
         const val EXTRA_TIMER_SECONDS = "timer_seconds"
         const val EXTRA_OCR_TEXT = "ocr_text"
+        const val EXTRA_CANDLE_COUNT = "candle_count"
+        const val EXTRA_CHART_CONFIDENCE = "chart_confidence"
+        const val EXTRA_CHART_REASON = "chart_reason"
         private const val CHANNEL_ID = "candlemind_capture"
         private const val NOTIFICATION_ID = 4104
         private const val OCR_INTERVAL_MS = 900L
