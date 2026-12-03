@@ -44,3 +44,10 @@ For each candle, retain OHLCV, source, timestamp, confirmation status, body/rang
 4. Run larger, source-separated chronological test sets and calibrate confidence only if independent labels support it.
 5. Add a paper-trading journal and latency checks before any live signal rollout.
 6. Promote from PR to production only after review; no production Worker deployment is triggered from this draft PR.
+
+
+## Optional OTC source adapter added
+- `functions/api/candlemind/otc.js` provides a read-only server-side OTCharts candle adapter; API keys are read only from the Cloudflare Pages secret `OTCHARTS_API_KEY`, never from browser code.
+- The adapter validates supported Pocket Option OTC symbols/timeframes, converts the provider-documented UTC+2 clock to UTC milliseconds, removes forming bars, validates OHLC and preserves provider gap metadata.
+- Candle Lab has a button to request a one-off batch of closed OTC candles. This does not create a live stream or promise that the independent feed exactly matches the broker chart.
+- Screenshot/OCR remains gated on representative original screenshots and price/time-axis calibration. No OCR values are fabricated.
