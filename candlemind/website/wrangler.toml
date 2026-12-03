@@ -7,7 +7,3 @@ workers_dev = true
 directory = "./public"
 binding = "ASSETS"
 not_found_handling = "none"
-
-[[kv_namespaces]]
-binding = "CANDLEMIND_KEYS"
-id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
