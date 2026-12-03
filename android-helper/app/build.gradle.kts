@@ -7,6 +7,15 @@ android {
     namespace = "ai.candlemind.helper"
     compileSdk = 35
 
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
     defaultConfig {
         applicationId = "ai.candlemind.helper"
         minSdk = 26
