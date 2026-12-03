@@ -69,7 +69,7 @@ object ChartCalibration {
             var last = x
             var gap = 0
             x++
-            while (x < width && gap <= 1) {
+            while (x < width && gap == 0) {
                 if (active[x]) { last = x; gap = 0 } else gap++
                 x++
             }
