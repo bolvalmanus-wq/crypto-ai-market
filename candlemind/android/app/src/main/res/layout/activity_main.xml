@@ -6,7 +6,7 @@
     android:background="#080D18">
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center"
         android:padding="24dp">
@@ -21,11 +21,11 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="চার্ট স্ক্যান করে AI দিয়ে BUY / SELL / WAIT বিশ্লেষণ"
+            android:text="স্ক্রিনশট শেয়ার করে চার্ট বিশ্লেষণ করুন"
             android:textColor="#C5D0DF"
-            android:textSize="14sp"
+            android:textSize="15sp"
             android:gravity="center"
-            android:layout_marginBottom="24dp"/>
+            android:layout_marginBottom="22dp"/>
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -45,34 +45,23 @@
             android:padding="12dp"
             android:backgroundTint="#36D6A5"
             android:textSize="13sp"/>
-        <Button
-            android:id="@+id/permissionButton"
-            android:layout_width="match_parent"
-            android:layout_height="54dp"
-            android:layout_marginTop="22dp"
-            android:text="FLOATING PERMISSION চালু করুন"/>
         <TextView
-            android:id="@+id/permissionStatus"
+            android:id="@+id/resultStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:text="ব্যবহার: চার্টের Screenshot নিন → Share → CANDLEMIND AI নির্বাচন করুন।"
             android:textColor="#FFE08A"
-            android:textSize="13sp"
+            android:textSize="15sp"
             android:gravity="center"
-            android:paddingTop="10dp"
-            android:paddingBottom="10dp"/>
-        <Button
-            android:id="@+id/startButton"
-            android:layout_width="match_parent"
-            android:layout_height="54dp"
-            android:layout_marginTop="8dp"
-            android:text="START SCREEN CAPTURE"/>
+            android:padding="16dp"
+            android:layout_marginTop="18dp"/>
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="পরবর্তী ধাপে Android-এর Screen capture অনুমতি চাইবে। অনুমতি দিলে চার্টের ওপর ছোট CANDLEMIND প্যানেল দেখা যাবে।"
+            android:text="প্রতি বার Screenshot নিজে Share করতে হবে। অ্যাপ নিজে থেকে প্রতি মিনিটে স্ক্রিনশট তুলবে না। AI API-এর ফ্রি কোটা শেষ হলে বিশ্লেষণ সাময়িক বন্ধ হতে পারে।"
             android:textColor="#8998AD"
             android:textSize="12sp"
             android:gravity="center"
-            android:layout_marginTop="18dp"/>
+            android:layout_marginTop="12dp"/>
     </LinearLayout>
 </ScrollView>
