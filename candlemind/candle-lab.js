@@ -46,9 +46,9 @@ function analyzeCandles(input) {
       if(num(b.high)<num(pb.high)&&num(b.low)>num(pb.low))add(row,"inside-bar","Inside Bar","NEUTRAL",0.65,true);
       if(num(b.high)>num(pb.high)&&num(b.low)<num(pb.low))add(row,"outside-bar","Outside Bar","NEUTRAL",0.65,true);
       const prevBull=num(pb.close)>num(pb.open),currBull=num(b.close)>num(b.open);
-      if(prevBull!==currBull&&num(b.open)<=Math.max(num(pb.open),num(pb.close))&&num(b.open)>=Math.min(num(pb.open),num(pb.close))&&num(b.close)>=Math.max(num(pb.open),num(pb.close))&&currBull)
+      if(!prevBull&&currBull&&num(b.open)<=num(pb.close)&&num(b.close)>=num(pb.open))
         add(row,"bullish-engulfing","Bullish Engulfing","BULLISH",0.78,true);
-      if(prevBull!==currBull&&num(b.open)<=Math.max(num(pb.open),num(pb.close))&&num(b.open)>=Math.min(num(pb.open),num(pb.close))&&num(b.close)<=Math.min(num(pb.open),num(pb.close))&&!currBull)
+      if(prevBull&&!currBull&&num(b.open)>=num(pb.close)&&num(b.close)<=num(pb.open))
         add(row,"bearish-engulfing","Bearish Engulfing","BEARISH",0.78,true);
       if(prevBull&&!currBull&&num(b.open)>num(pb.close)&&num(b.close)<(num(pb.open)+num(pb.close))/2&&num(b.close)>num(pb.open))
         add(row,"dark-cloud-cover","Dark Cloud Cover","BEARISH",0.68,true);
