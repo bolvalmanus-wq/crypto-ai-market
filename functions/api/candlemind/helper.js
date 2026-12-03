@@ -84,7 +84,12 @@ export async function onRequestPost({ request }) {
   }
 
   const lastTime = Number(last.timestamp);
-  if (!Number.isFinite(lastTime) || Math.abs(capturedAt - lastTime) > 65_000) {
+  const expectedElapsedMs = (60 - secondsToClose) * 1_000;
+  const observedElapsedMs = capturedAt - lastTime;
+  // The final sample must represent the currently forming M1 candle, not an
+  // older candle that happens to be within a broad 65-second tolerance.
+  if (!Number.isFinite(lastTime) || observedElapsedMs < 0 ||
+      Math.abs(observedElapsedMs - expectedElapsedMs) > 5_000) {
     return reply(wait("CANDLE_TIMESTAMP_MISMATCH", { connection: "connected" }));
   }
 
