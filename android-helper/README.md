@@ -32,6 +32,8 @@ Honor/MagicOS battery management may constrain background operation. Overlay per
 ## Important limitations / release blockers
 - Pixel-derived OHLC is experimental and has not been validated against Pocket Option's exact chart rendering, zoom, colors, anti-aliasing, grid lines, or device scaling.
 - The displayed extraction yield is the fraction of detected color spans that pass geometry checks; it is NOT a statistical accuracy or win probability.
+- Timer/OCR diagnostics are throttled separately from calibrated OHLC requests so an OCR-only request cannot consume the directional-analysis rate limit.
+- The overlay retains a confirmed result only within the same valid T-30..T-20 window and clears it when timer or chart-quality gates fail.
 - No real-device test has been performed on Honor BRC-NX1 / MagicOS 9. Background restrictions, capture latency, OCR timer accuracy and calibration must be checked on the handset.
 - The Pages Function must be deployed to the configured HTTPS site. The branch code alone does not deploy production.
 - Rule strength is a research heuristic, not a calibrated probability or guaranteed profitable signal. No out-of-sample performance guarantee exists.
