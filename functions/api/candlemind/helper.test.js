@@ -90,7 +90,7 @@ test("rejects candles that do not match the currently forming minute", async () 
 });
 
 
-test("qualified rising M1 candles can return a research-only BUY", async () => {
+test("qualified M1 candles reach the analysis gate and weak evidence safely returns WAIT", async () => {
   const capturedAt = Date.now();
   const candles = Array.from({ length: 45 }, (_, i) => {
     const open = 100 + i;
@@ -110,10 +110,10 @@ test("qualified rising M1 candles can return a research-only BUY", async () => {
   }) });
   const body = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(body.status, "RESEARCH_SIGNAL");
-  assert.equal(body.decision, "BUY");
-  assert.equal(body.signalIsTradeInstruction, false);
+  assert.equal(body.status, "ANALYZING");
+  assert.equal(body.decision, "WAIT");
   assert.equal(body.chartDataReady, true);
+  assert.match(body.reason, /WEAK/);
 });
 
 test("rejects payloads larger than the helper contract", async () => {
