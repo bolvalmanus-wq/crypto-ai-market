@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildSignals } from "./signal.js";
+
+function bars(count = 100, mode = "up") {
+  return Array.from({ length: count }, (_, i) => {
+    const close = mode === "up" ? 100 + i * 0.8 : mode === "down" ? 200 - i * 0.8 : 100 + Math.sin(i / 3);
+    const open = close - (mode === "down" ? 0.35 : 0.35);
+    return { timestamp: 1700000000000 + i * 60000, open, high: Math.max(open, close) + 0.25, low: Math.min(open, close) - 0.25, close, volume: 100 + i };
+  });
+}
+
+test("signal output stays aligned and marks warm-up as WAIT", () => {
+  const result = buildSignals(bars());
+  assert.equal(result.valid, true);
+  assert.equal(result.signals.length, 100);
+  assert.equal(result.signals[0].action, "WAIT");
+  assert.equal(result.signals[0].calibratedProbability, null);
+});
+
+test("persistent up and down trends produce directional research bias", () => {
+  const up = buildSignals(bars(100, "up")).signals.at(-1);
+  const down = buildSignals(bars(100, "down")).signals.at(-1);
+  assert.equal(up.action, "BUY");
+  assert.equal(down.action, "SELL");
+  assert.ok(up.strengthScore <= 100);
+  assert.ok(down.strengthScore <= 100);
+});
+
+test("invalid OHLC input is rejected", () => {
+  assert.equal(buildSignals([{ open: 1, high: 0, low: 2, close: 1 }]).valid, false);
+});
