@@ -22,3 +22,16 @@ The replay uses current-and-prior candle features and reads the next candle only
 - OTC is a user-selected provenance label, not verification that the file came from Pocket Option.
 - No trades are placed and no broker integration is included.
 - This is a local research/import dashboard, not yet a live signal product.
+
+
+## Read-only Pocket Option OTC feed (optional)
+- The Candle Lab has an optional same-origin endpoint at `/api/candlemind/otc`. It reads only candles from the independent OTCharts service; Pocket Option does not publish an official developer API.
+- Create an OTCharts key yourself and add it to the Cloudflare Pages project as a **secret** named `OTCHARTS_API_KEY` for Preview (and Production only if separately approved). Never paste the key into GitHub, source code, this chat, or browser storage. Redeploy the Pages project after adding the secret.
+- The free OTCharts tier is limited (the provider currently documents 200 requests in the first month and no live stream). No paid plan is activated by this project. A paid plan is not required for one-off candle retrieval if the free key has OTC access to the selected instrument.
+- In Candle Lab, set Symbol to a broker-style id such as `EURUSD_otc`, choose a supported timeframe, then press **OTC থেকে closed candles আনুন**. The server proxy keeps the API key out of the browser and only returns closed bars.
+- OTCharts documents Pocket Option OTC timestamps as UTC+2; the adapter converts them to UTC milliseconds and excludes a candle that has not closed. It carries provider gap metadata into the analysis context.
+- This is an independent, unofficial third-party feed. Compare its symbol, candle times and OHLC values with the Pocket Option chart before relying on any analysis. It may not be identical to your broker's displayed chart and has no service guarantee.
+- Live streaming, 20-second-before-close updates, full-market coverage and long historical downloads are **not** enabled by the free tier. Do not buy a subscription unless you explicitly choose to do so.
+
+## Screenshot input
+- Screenshot/OCR is not enabled yet. Reliable extraction requires at least one original screenshot per chart layout, visible price-axis labels and time-axis labels, and calibration against a known candle interval. A screenshot cannot be treated as authoritative OHLC until the extracted values pass those checks.
