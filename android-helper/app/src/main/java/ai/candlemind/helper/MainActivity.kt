@@ -12,6 +12,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ScrollView
 
 class MainActivity : Activity() {
     private val captureRequest = 4102
@@ -34,7 +35,7 @@ class MainActivity : Activity() {
             setPadding(24, 24, 24, 24)
         }
         status = TextView(this).apply {
-            text = "CANDLEMIND Helper\n\nচার্টের ক্যান্ডেল এলাকা ও দৃশ্যমান প্রাইস-স্কেল একবার সেট করুন। স্ক্রিন বিশ্লেষণ পরীক্ষামূলক; ক্যালিব্রেশন/ডেটা দুর্বল হলে WAIT থাকবে।"
+            text = "CANDLEMIND Helper\n\nপ্রথমে চার্টের plot area-র চার প্রান্ত স্ক্রিনের প্রস্থ/উচ্চতার অনুপাতে 0–1 হিসেবে দিন। এরপর plot area-র একেবারে ওপরের ও নিচের দামের মান দিন। সবুজ ক্যান্ডেল = BUY-direction candle, লাল = SELL-direction candle ধরে পরীক্ষা হয়। ভুল/অন্য রঙ হলে WAIT থাকবে।"
             textSize = 15f
         }
         endpointInput = field("ওয়েব অ্যাপ HTTPS মূল ঠিকানা", "https://your-candlemind-site.pages.dev", prefs.getString("web_base_url", "") ?: "")
@@ -70,12 +71,13 @@ class MainActivity : Activity() {
         layout.addView(status)
         listOf(endpointInput, leftInput, topInput, rightInput, bottomInput, highPriceInput, lowPriceInput).forEach(layout::addView)
         layout.addView(save); layout.addView(overlayButton); layout.addView(captureButton); layout.addView(stopButton)
-        setContentView(layout)
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(layout) }
+        setContentView(scroll)
     }
 
     private fun field(label: String, hintText: String, value: String): EditText =
         EditText(this).apply {
-            hint = "$label ($hintText)"
+            hint = "$label — $hintText"
             setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setText(value)
