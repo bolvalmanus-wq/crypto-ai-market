@@ -1,36 +1,46 @@
 # CANDLEMIND AI Android Connection Helper
 
-This is the native companion shell for the existing CANDLEMIND AI web project. It is intentionally separate from the website: the website remains the research analysis engine; this Android project owns only the user-consented screen-capture session and floating overlay.
+Native Android companion for CANDLEMIND AI. It provides user-approved MediaProjection capture and a floating status overlay; it does not automate trades or access Pocket Option credentials/session data.
 
-## Target device profile
-- Broker/chart app: Pocket Option Android app
-- User-reported device: Honor BRC-NX1, 8 GB RAM
-- OS: Android 15, MagicOS 9 (user-reported)
-- Build target: Android SDK 35, min SDK 26
+## Target handset
+- Pocket Option Android app
+- Honor BRC-NX1, 8 GB RAM
+- Android 15 / MagicOS 9 (reported by user)
+- compile/target SDK 35; min SDK 26
 
-The app is designed to avoid assuming a fixed screen resolution. Honor/MagicOS may apply battery restrictions to background/foreground services; for real-device validation, allow the helper's overlay permission, screen-capture consent, notifications, and battery/background operation as appropriate in system settings. These device settings are user-controlled and can vary by MagicOS build.
+Honor/MagicOS battery management may constrain background operation. User may need to allow overlay, capture consent, notification visibility and background operation in device settings. Settings vary by MagicOS build.
 
-## Current scaffold status
-- Android Studio project structure and permission flow are present.
-- The capture session is user-started and foreground-service based through MediaProjection consent.
-- The floating status badge is now draggable; tapping it opens the helper configuration screen.
-- The overlay remains a status surface, not a trade control.
-- Chart/candle recognition, structured data bridge, timer detection, and live BUY/SELL integration are NOT implemented yet.
-- Until those phases are complete and validated, the overlay must not display a real BUY/SELL recommendation.
+## Implemented prototype
+- Permission-gated MediaProjection screen capture in a foreground service.
+- ML Kit on-device Latin text recognition dependency.
+- Heuristic OCR parser for visible minute timer formats (MM:SS/seconds); OCR updates are sent as app-scoped broadcasts.
+- Draggable floating overlay displays recognized timer when parser returns a plausible value, otherwise TIMER NOT READ; status remains ANALYZING.
+- Tap overlay to reopen helper controls; stop control ends capture and overlay.
+- The capture code throttles OCR to roughly once per 900 ms and closes acquired frames.
+- Overlay only consumes this app's explicit package-scoped broadcasts.
+
+## Not yet implemented / release blocker
+- Pocket Option chart-specific region calibration, candle color/pixel interpretation, price scale calibration, OHLC reconstruction and validation.
+- Reliable timer detection accuracy on this Honor handset and Pocket Option chart theme/zoom.
+- Structured candle feed adapter into the web research engine, synchronized candle close and T-30/T-20 trigger.
+- Actual validated BUY/SELL output. This helper currently does NOT produce trade-direction signals.
+- Gradle build, APK signing, handset install and real-device QA. Gradle wrapper is not checked in.
+
+Timer OCR is a prototype heuristic: visible MM:SS text could be mistaken for another clock in the UI. Do not treat it as a dependable candle timer until the chart region is calibrated and the handset test confirms it.
 
 ## Build
-Open this folder in Android Studio (Giraffe or newer) with Android SDK 35 installed, then let Gradle sync and build the app. A Gradle wrapper is not checked in yet. The project has not yet been compiled or verified on the Honor handset.
+Open this directory in Android Studio (Giraffe or newer), install Android SDK 35 and sync Gradle. Project not yet compiled on the target device.
 
-## Permissions and safety
-- Android screen-capture consent through MediaProjection (must be granted by the user).
-- Display-over-other-apps permission for the floating status surface.
-- Foreground-service notification/lifecycle required by Android 15.
-- Android/MagicOS may stop the capture service; the user must be able to stop it. Never request broker credentials, cookies, or accessibility control of trading actions.
+## Permissions & safety
+- MediaProjection user consent required; OS may revoke it.
+- SYSTEM_ALERT_WINDOW overlay permission required.
+- Foreground service mediaProjection type and notification used.
+- No broker login, cookies, credentials, Accessibility-based broker action, or trade-click automation.
+- If source data is unreadable/stale or not calibrated, keep ANALYZING / DATA ERROR; never force a direction.
 
-## Planned next steps
-1. Add on-device chart-region and price-scale calibration specific to the Pocket Option Android chart.
-2. Extract OHLC and candle-close timer from frames with confidence and stale-data checks.
-3. Bridge structured candle observations (not raw screenshots) to the website analysis engine.
-4. Trigger an analysis window around T-30 to T-20 seconds only after the timer and OHLC extraction are validated.
-5. Render BUY or SELL only after validated input; otherwise show ANALYZING or DATA ERROR (not a fabricated trade direction).
-6. Compile, install, and test on the Honor BRC-NX1/MagicOS 9 device and the user's actual Pocket Option chart settings.
+## Remaining milestones
+1. Add explicit on-screen chart region calibration and timer ROI.
+2. Implement candle contour/color tracking with confidence, timestamps and stale-frame guards.
+3. Build/validate OHLC extraction against broker-observed candle values.
+4. Integrate with research engine via typed local bridge and trigger analysis near T-30..T-20 only when timer quality is confirmed.
+5. Produce APK, compile, install and test on Honor BRC-NX1/MagicOS 9 with the exact app version, chart symbol, theme and zoom.
