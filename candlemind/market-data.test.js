@@ -52,3 +52,10 @@ test("timeframe parser supports seconds through days", () => {
   assert.equal(timeframeMilliseconds("5M"), 300000);
   assert.equal(timeframeMilliseconds("1H"), 3600000);
 });
+
+test("accepts synthetic DEMO as a separate provenance class", () => {
+  const result = normalizeBars(rows, { ...metadata, market: "DEMO", source: "synthetic-only" });
+  assert.equal(result.valid, true);
+  assert.equal(result.metadata.market, "DEMO");
+  assert.equal(reconcileSources(result, normalizeBars(rows, metadata)).compatible, false);
+});
