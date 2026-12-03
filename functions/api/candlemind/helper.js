@@ -58,8 +58,10 @@ export async function onRequestPost({ request }) {
 
   const candles = payload.candles;
   const secondsToClose = Number(payload.secondsToClose);
-  if (!Array.isArray(candles) || candles.length < 35 ||
+  const chartConfidence = Number(payload.chartConfidence);
+  if (!Array.isArray(candles) || candles.length < 35 || candles.length > 100 ||
       payload.timeframeSeconds !== 60 ||
+      !Number.isFinite(chartConfidence) || chartConfidence < 0.80 ||
       !Number.isFinite(secondsToClose) || secondsToClose < 20 || secondsToClose > 30) {
     return reply(wait("OHLC_HISTORY_OR_T_MINUS_30_TO_20_VALIDATION_MISSING", {
       connection: "connected",
@@ -68,6 +70,10 @@ export async function onRequestPost({ request }) {
   }
 
   const last = candles[candles.length - 1];
+  const timestamps = candles.map(c => Number(c?.timestamp));
+  if (timestamps.some((t, i) => !Number.isFinite(t) || (i > 0 && t - timestamps[i - 1] !== 60_000))) {
+    return reply(wait("CANDLE_SEQUENCE_INVALID", { connection: "connected" }));
+  }
   const values = candles.flatMap(c => [c?.open, c?.high, c?.low, c?.close, c?.volume ?? 0]).map(Number);
   if (!values.every(Number.isFinite) || candles.some(c =>
       Number(c.low) <= 0 || Number(c.high) < Number(c.low) ||
@@ -108,7 +114,8 @@ export async function onRequestPost({ request }) {
     capturedAt: new Date(capturedAt).toISOString(),
     receivedAt: new Date().toISOString(),
     secondsToClose,
-    chartDataReady: true
+    chartDataReady: true,
+    chartConfidence
   });
 }
 
