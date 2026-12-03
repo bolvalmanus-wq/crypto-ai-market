@@ -21,7 +21,7 @@ function candleMetrics(bar) {
 }
 
 function analyzeCandles(input) {
-  const bars=Array.isArray(input)?input.filter(b=>b&&["open","high","low","close"].every(k=>finite(b[k])&&num(b[k])>0)&&num(b.high)>=num(b.low)&&num(b.open)>=num(b.low)&&num(b.open)<=num(b.high)&&num(b.close)>=num(b.low)&&num(b.close)<=num(b.high)): [];
+  const bars=Array.isArray(input)?input.filter(b=>b&&["open","high","low","close"].every(k=>finite(b[k])&&num(b[k])>=0)&&num(b.high)>=num(b.low)&&num(b.open)>=num(b.low)&&num(b.open)<=num(b.high)&&num(b.close)>=num(b.low)&&num(b.close)<=num(b.high)): [];
   const rows=bars.map((bar,index)=>({index,bar,metrics:candleMetrics(bar),patterns:[]}));
   const add=(row,id,label,direction,confidence,contextRequired=false)=>{
     row.patterns.push({id,label,direction,confidence,contextRequired});
