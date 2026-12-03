@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/floatingRoot" android:layout_width="250dp" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp" android:background="#111A2B">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="CANDLEMIND AI" android:textColor="#36D6A5" android:textStyle="bold" android:gravity="center"/>
+    <TextView android:id="@+id/countdownText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Candle: --" android:textColor="#FFE08A" android:gravity="center" android:padding="5dp"/>
+    <TextView android:id="@+id/signalText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="READY" android:textColor="#FFFFFF" android:textSize="30sp" android:textStyle="bold" android:gravity="center" android:padding="10dp"/>
+    <TextView android:id="@+id/reasonText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="চার্ট স্ক্যান করতে চাপ দিন" android:textColor="#C5D0DF" android:textSize="12sp" android:gravity="center" android:padding="5dp"/>
+    <Button android:id="@+id/scanButton" android:layout_width="match_parent" android:layout_height="48dp" android:text="SCAN CHART"/>
+    <Button android:id="@+id/closeButton" android:layout_width="match_parent" android:layout_height="42dp" android:text="CLOSE SCANNER"/>
+</LinearLayout>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center" android:padding="24dp" android:background="#080D18">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="CANDLEMIND AI" android:textColor="#36D6A5" android:textSize="28sp" android:textStyle="bold" android:layout_marginBottom="34dp"/>
+    <EditText android:id="@+id/websiteUrl" android:layout_width="match_parent" android:layout_height="54dp" android:hint="https://api.example.com" android:inputType="textUri" android:singleLine="true" android:textColor="#FFFFFF" android:textColorHint="#8998AD" android:padding="12dp" android:backgroundTint="#36D6A5"/>
+    <Button android:id="@+id/permissionButton" android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="22dp" android:text="FLOATING PERMISSION"/>
+    <Button android:id="@+id/startButton" android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="12dp" android:text="START SCREEN CAPTURE"/>
+</LinearLayout>
