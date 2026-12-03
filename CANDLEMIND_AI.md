@@ -8,7 +8,11 @@ CANDLEMIND AI is the next research-focused web/PWA product built on top of the e
 ## Initial engineering foundation
 - `candlemind/study-catalog.js`: curated registry of 40+ studies, grouped by price action, candle patterns, trend, trend strength, momentum, volatility, volume, levels and multi-timeframe context. Each entry declares whether it is already calculated by the existing engine or still planned.
 - `candlemind/candle-lab.js`: deterministic per-candle OHLC metrics and descriptive pattern candidates.
-- `candlemind/candle-lab.test.js`: tests for candle metrics, pattern candidate detection, invalid bars and registry status.\n- `candlemind/import.js` and `import.test.js`: browser-local CSV/JSON import, ISO/Unix-seconds/Unix-milliseconds timestamp normalization and malformed-input tests.\n- `candlemind/signal.js` and `signal.test.js`: deterministic research-only BUY/SELL/WAIT score using EMA, RSI, MACD, Stochastic, Bollinger and candle candidates. The strength score is not a probability.\n- `candlemind/replay.js`: attaches each candle’s rule signal to its next-candle outcome and calculates separate chronological train/validation/test summaries.\n- `candlemind/lab.html` and `lab.js`: on-device import dashboard, data quality, current research signal, holdout metrics, indicator snapshot and JSON export.
+- `candlemind/candle-lab.test.js`: tests for candle metrics, pattern candidate detection, invalid bars and registry status.
+- `candlemind/import.js` and `import.test.js`: browser-local CSV/JSON import, ISO/Unix-seconds/Unix-milliseconds timestamp normalization and malformed-input tests.
+- `candlemind/signal.js` and `signal.test.js`: deterministic research-only BUY/SELL/WAIT score using EMA, RSI, MACD, Stochastic, Bollinger and candle candidates. The strength score is not a probability.
+- `candlemind/replay.js`: attaches each candle’s rule signal to its next-candle outcome and calculates separate chronological train/validation/test summaries.
+- `candlemind/lab.html` and `lab.js`: on-device import dashboard, data quality, current research signal, holdout metrics, indicator snapshot and JSON export.
 - Existing `trader-intelligence.js` and `trading-v2.js` are reused as research foundations; no production signal behavior is changed by this branch.
 
 ## Study catalogue policy
@@ -32,10 +36,10 @@ For each candle, retain OHLCV, source, timestamp, confirmation status, body/rang
 - No automated trade placement in this phase.
 - Never store broker passwords or session cookies.
 
-## Next milestones
-1. Wire the candle lab into a read-only analysis panel.
-2. Add/verify missing indicator calculations and parity tests against reference implementations.
-3. Build market-source adapters and candle reconciliation.
-4. Add screenshot upload analysis with explicit user selection/crop and confidence.
-5. Build candle outcome lab, replay/backtest, and paper journal.
-6. Add PWA release workflow after deployment target and secrets are verified.
+## Remaining release gates
+1. Obtain representative, user-exported Pocket Option OTC candle samples and verify schema, timestamps, candle boundaries and provenance before building an OTC adapter. No official broker feed has been verified.
+2. Add a user-consented screenshot/OCR path only after representative screenshots and chart scale/time-axis rules are available; never infer broker access from the browser.
+3. Run Node 22 quality checks and browser smoke tests on the latest PR commit; review Cloudflare Pages preview status.
+4. Run larger, source-separated chronological test sets and calibrate confidence only if independent labels support it.
+5. Add a paper-trading journal and latency checks before any live signal rollout.
+6. Promote from PR to production only after review; no production Worker deployment is triggered from this draft PR.
