@@ -69,7 +69,7 @@ class MainActivity : Activity() {
             }
         }
         layout.addView(status)
-        listOf(endpointInput, leftInput, topInput, rightInput, bottomInput, highPriceInput, lowPriceInput).forEach(layout::addView)
+        listOf(endpointInput, leftInput, topInput, rightInput, bottomInput, highPriceInput, lowPriceInput).forEach { layout.addView(it) }
         layout.addView(save); layout.addView(overlayButton); layout.addView(captureButton); layout.addView(stopButton)
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(layout) }
         setContentView(scroll)
