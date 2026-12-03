@@ -10,12 +10,14 @@ function bars(count = 100, mode = "up") {
   });
 }
 
-test("signal output stays aligned and marks warm-up as WAIT", () => {
+test("signal output stays aligned and uses ANALYZING during indicator warm-up", () => {
   const result = buildSignals(bars());
   assert.equal(result.valid, true);
   assert.equal(result.signals.length, 100);
-  assert.equal(result.signals[0].action, "WAIT");
+  assert.equal(result.signals[0].action, "ANALYZING");
+  assert.equal(result.signals[0].ready, false);
   assert.equal(result.signals[0].calibratedProbability, null);
+  assert.ok(result.signals.every(signal => ["BUY", "SELL", "ANALYZING"].includes(signal.action)));
 });
 
 test("persistent up and down trends produce directional research bias", () => {
@@ -25,6 +27,12 @@ test("persistent up and down trends produce directional research bias", () => {
   assert.equal(down.action, "SELL");
   assert.ok(up.strengthScore <= 100);
   assert.ok(down.strengthScore <= 100);
+});
+
+test("weak or mixed evidence does not invent a BUY or SELL signal", () => {
+  const result = buildSignals(bars(100, "flat")).signals.at(-1);
+  assert.equal(result.action, "ANALYZING");
+  assert.equal(result.ready, false);
 });
 
 test("invalid OHLC input is rejected", () => {
