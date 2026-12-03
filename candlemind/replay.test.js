@@ -35,6 +35,7 @@ test("features for earlier candles do not change when future candles are appende
   const first = replayCandles(bars.slice(0, 4), { minMoveAbs: 0 });
   const extended = replayCandles(bars, { minMoveAbs: 0 });
   assert.deepEqual(first.records[1].features, extended.records[1].features);
+  assert.deepEqual(first.records[1].signal, extended.records[1].signal);
 });
 
 test("invalid and undersized datasets are rejected", () => {
