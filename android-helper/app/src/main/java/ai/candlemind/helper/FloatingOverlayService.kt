@@ -41,10 +41,14 @@ class FloatingOverlayService : Service() {
                     timerLabel = if (seconds in 0..60) {
                         "TIMER ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')} | BARS $count | ${(confidence * 100).toInt()}%"
                     } else "TIMER NOT READ | BARS $count"
+                    // Never carry a previous BUY/SELL into a new screen frame.
+                    // Each frame starts as WAIT until its own server response arrives.
+                    currentDecision = "WAIT"
                     val chartReason = intent.getStringExtra(CaptureService.EXTRA_CHART_REASON)
-                    if (count < 35 || confidence < 0.80) {
-                        currentDecision = "WAIT"
-                        reasonLabel = chartReason ?: "CHART_DATA_NOT_READY"
+                    reasonLabel = if (count < 35 || confidence < 0.80) {
+                        chartReason ?: "CHART_DATA_NOT_READY"
+                    } else {
+                        "WAITING_FOR_THIS_FRAME_SERVER_ANALYSIS"
                     }
                     render()
                 }
