@@ -4,7 +4,7 @@ CANDLEMIND AI is a research-focused web/PWA product. The website remains the ana
 
 ## Product contract
 - The user wants automatic observation of the Pocket Option chart without manually uploading screenshots.
-- Visible directional trade signals are BUY and SELL only. The previous WAIT action is replaced with ANALYZING, a non-trading state used during warm-up, weak evidence, stale data or recognition uncertainty.
+- Visible directional trade signals are BUY and SELL only. WAIT is the overlay's safe non-directional label; the API status is ANALYZING during warm-up, weak evidence, stale data or recognition uncertainty.
 - Never force BUY or SELL when inputs are incomplete or unreliable.
 - No guaranteed 70–80% accuracy claim. The current score is rule-based research, not a trained or calibrated AI probability.
 
@@ -19,10 +19,10 @@ CANDLEMIND AI is a research-focused web/PWA product. The website remains the ana
 
 ## Android connection helper
 - `android-helper/` is a native Android Studio companion with explicit MediaProjection consent, overlay permission, foreground capture, ML Kit timer OCR and a draggable floating status surface.
-- The user configures the chart plot rectangle and top/bottom price anchors in-app. The experimental parser segments green-up/red-down pixels, estimates up to 80 visible M1 OHLC candles and submits structured data over HTTPS.
+- The user must manually select a 1-minute Pocket Option chart, choose the asset/market, configure the chart plot rectangle and top/bottom price anchors in-app, and zoom until at least 35 candles are visible. The experimental parser segments green-up/red-down pixels, estimates up to 80 visible M1 OHLC candles and submits structured data over HTTPS.
 - The endpoint only returns BUY/SELL when the latest frame passes freshness, timer, candle count, OHLC, sequence and chart-confidence checks; otherwise it returns WAIT.
 - The overlay retains a server-confirmed direction only while the same T-30..T-20 and chart-quality gates remain valid; it clears the direction outside that window.
-- Pixel-derived OHLC, countdown OCR, endpoint deployment and the live signal path have not been validated on the Honor BRC-NX1 / MagicOS 9.
+- The helper does not yet identify the symbol or OTC/regular market automatically; the user must keep the intended asset and M1 chart selected. Pixel-derived OHLC, countdown OCR, endpoint deployment and the live signal path have not been validated on the Honor BRC-NX1 / MagicOS 9.
 - `candlemind/CONNECTION_HELPER.md` documents the structured candle bridge, validation gates, lifecycle and phased delivery.
 - Raw screenshots should remain on-device by default; the intended website bridge sends validated structured candle observations, not image uploads.
 - Never access broker credentials/cookies, automate clicks on trade controls, or place trades.
