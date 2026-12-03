@@ -1,0 +1,16 @@
+name = "candlemind-ai"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "."
+binding = "ASSETS"
+not_found_handling = "none"
+
+[vars]
+ADMIN_HOST = "admin.example.com"
+API_HOST = "api.example.com"
+
+[[kv_namespaces]]
+binding = "CANDLEMIND_KEYS"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
