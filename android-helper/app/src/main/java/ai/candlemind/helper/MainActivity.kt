@@ -35,7 +35,7 @@ class MainActivity : Activity() {
             setPadding(24, 24, 24, 24)
         }
         status = TextView(this).apply {
-            text = "CANDLEMIND Helper\n\nপ্রথমে চার্টের plot area-র চার প্রান্ত স্ক্রিনের প্রস্থ/উচ্চতার অনুপাতে 0–1 হিসেবে দিন। এরপর plot area-র একেবারে ওপরের ও নিচের দামের মান দিন। সবুজ ক্যান্ডেল = BUY-direction candle, লাল = SELL-direction candle ধরে পরীক্ষা হয়। ভুল/অন্য রঙ হলে WAIT থাকবে।"
+            text = "CANDLEMIND Helper\n\nPocket Option-এ আগে সঠিক asset/market বেছে M1 (১ মিনিট) চার্ট চালু রাখুন এবং অন্তত ৩৫টি ক্যান্ডেল দৃশ্যমান রাখুন। এরপর চার্টের plot area-র চার প্রান্ত স্ক্রিনের প্রস্থ/উচ্চতার অনুপাতে 0–1 হিসেবে দিন এবং plot area-র ওপর/নিচের দামের মান দিন। সবুজ ক্যান্ডেল = bullish, লাল = bearish ধরে পরীক্ষামূলক বিশ্লেষণ হয়। ভুল/অন্য রঙ হলে WAIT থাকবে। Asset ও OTC/regular market অ্যাপটি নিজে শনাক্ত করে না।"
             textSize = 15f
         }
         endpointInput = field("ওয়েব অ্যাপ HTTPS মূল ঠিকানা", "https://your-candlemind-site.pages.dev", prefs.getString("web_base_url", "") ?: "")
