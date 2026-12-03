@@ -39,7 +39,7 @@ For each candle, retain OHLCV, source, timestamp, confirmation status, body/rang
 ## Remaining release gates
 1. Obtain representative, user-exported Pocket Option OTC candle samples and verify schema, timestamps, candle boundaries and provenance before building an OTC adapter. No official broker feed has been verified.
 2. Add a user-consented screenshot/OCR path only after representative screenshots and chart scale/time-axis rules are available; never infer broker access from the browser.
-3. Run Node 22 quality checks and browser smoke tests on the latest PR commit; review Cloudflare Pages preview status.
+3. Completed on the latest PR head: Node 22 static checks passed and all 109 tests passed; Cloudflare Pages preview build succeeded. A manual browser interaction test on Android Chrome remains to be done.
 4. Run larger, source-separated chronological test sets and calibrate confidence only if independent labels support it.
 5. Add a paper-trading journal and latency checks before any live signal rollout.
 6. Promote from PR to production only after review; no production Worker deployment is triggered from this draft PR.
