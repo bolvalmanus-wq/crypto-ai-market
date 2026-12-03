@@ -94,8 +94,9 @@ class MainActivity : Activity() {
         if (!base.startsWith("https://") || base.contains("/api/")) {
             status.text = "সঠিক HTTPS ওয়েব অ্যাপের মূল ঠিকানা দিন (API path ছাড়া)।"; return false
         }
-        if (l == null || t == null || r == null || b == null || l < 0f || t < 0f ||
-            r > 1f || b > 1f || r - l < 0.2f || b - t < 0.15f ||
+        if (l == null || t == null || r == null || b == null ||
+            !l.isFinite() || !t.isFinite() || !r.isFinite() || !b.isFinite() ||
+            l < 0f || t < 0f || r > 1f || b > 1f || r - l < 0.2f || b - t < 0.15f ||
             hi == null || lo == null || !hi.isFinite() || !lo.isFinite() || hi <= lo) {
             status.text = "চার্টের ROI 0–1 অনুপাতে দিন এবং উপরের দাম নিচের দামের চেয়ে বড় দিন।"; return false
         }
