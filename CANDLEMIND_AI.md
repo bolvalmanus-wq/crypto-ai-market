@@ -8,7 +8,7 @@ CANDLEMIND AI is the next research-focused web/PWA product built on top of the e
 ## Initial engineering foundation
 - `candlemind/study-catalog.js`: curated registry of 40+ studies, grouped by price action, candle patterns, trend, trend strength, momentum, volatility, volume, levels and multi-timeframe context. Each entry declares whether it is already calculated by the existing engine or still planned.
 - `candlemind/candle-lab.js`: deterministic per-candle OHLC metrics and descriptive pattern candidates.
-- `candlemind/candle-lab.test.js`: tests for candle metrics, pattern candidate detection, invalid bars and registry status.
+- `candlemind/candle-lab.test.js`: tests for candle metrics, pattern candidate detection, invalid bars and registry status.\n- `candlemind/import.js` and `import.test.js`: browser-local CSV/JSON import, ISO/Unix-seconds/Unix-milliseconds timestamp normalization and malformed-input tests.\n- `candlemind/signal.js` and `signal.test.js`: deterministic research-only BUY/SELL/WAIT score using EMA, RSI, MACD, Stochastic, Bollinger and candle candidates. The strength score is not a probability.\n- `candlemind/replay.js`: attaches each candle’s rule signal to its next-candle outcome and calculates separate chronological train/validation/test summaries.\n- `candlemind/lab.html` and `lab.js`: on-device import dashboard, data quality, current research signal, holdout metrics, indicator snapshot and JSON export.
 - Existing `trader-intelligence.js` and `trading-v2.js` are reused as research foundations; no production signal behavior is changed by this branch.
 
 ## Study catalogue policy
