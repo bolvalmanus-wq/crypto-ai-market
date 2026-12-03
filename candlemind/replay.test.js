@@ -24,6 +24,9 @@ test("replay labels each candle with exactly the following candle outcome", () =
   assert.equal(result.records[0].timestamp, bars[0].timestamp);
   assert.equal(result.records[0].nextTimestamp, bars[1].timestamp);
   assert.equal(result.records[0].nextOutcome, "UP");
+  assert.ok(result.records[0].signal);
+  assert.equal(result.signalStats.evaluated, result.signalStats.buy + result.signalStats.sell);
+  assert.ok(result.signalStatsBySplit.test);
   assert.equal(result.methodology.lookAheadFeatures, false);
   assert.equal(result.market, "unspecified");
 });
