@@ -1,0 +1,63 @@
+name: Build CANDLEMIND Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "candlemind/android/**"
+      - ".github/workflows/build-candlemind-apk.yml"
+  pull_request:
+    paths:
+      - "candlemind/android/**"
+      - ".github/workflows/build-candlemind-apk.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: candlemind-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build installable debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build debug APK
+        working-directory: candlemind/android
+        env:
+          CANDLEMIND_APP_TOKEN: ${{ secrets.CANDLEMIND_APP_TOKEN }}
+        run: |
+          if [ -n "$CANDLEMIND_APP_TOKEN" ]; then
+            gradle --no-daemon -PCANDLEMIND_APP_TOKEN="$CANDLEMIND_APP_TOKEN" assembleDebug
+          else
+            echo "CANDLEMIND_APP_TOKEN is not set; building APK without API authentication token."
+            gradle --no-daemon assembleDebug
+          fi
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: candlemind-android-debug-apk
+          path: candlemind/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
