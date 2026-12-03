@@ -20,6 +20,8 @@ button:disabled{opacity:.5}
 table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:9px;border-bottom:1px solid #2b405b}th{color:#9bcaff}
 .scroll{overflow:auto}.good{color:#4be0aa}.bad{color:#ff8798}.warn{color:#ffd36e}
 #status{white-space:pre-wrap;font-size:13px}small{color:#95a9c2}
+.signal-card{border:1px solid #36506e;border-radius:12px;padding:16px;margin:12px 0;text-align:center}
+.signal-card strong{display:block;font-size:32px;letter-spacing:1px}.signal-card.buy{border-color:#238a65;color:#4be0aa}.signal-card.sell{border-color:#a34555;color:#ff8798}.signal-card.analyzing{color:#ffd36e}
 </style>
 </head>
 <body>
@@ -39,8 +41,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 <div id="status" role="status">এখানে ফাইল নির্বাচন করুন। বিশ্লেষণ আপনার ডিভাইসেই হবে।</div>
 </section>
 <section class="panel" id="summary" hidden>
-<h2>২. ডেটা ও replay সারাংশ</h2><div class="stats" id="stats"></div>
-<p id="method"></p>
+<h2>২. ডেটা ও replay সারাংশ</h2><div class="stats" id="stats"></div><p id="method"></p>
 </section>
 <section class="panel" id="patterns" hidden>
 <h2>৩. ক্যান্ডেল প্যাটার্নের ঐতিহাসিক ফলাফল</h2>
@@ -48,9 +49,10 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 <div class="scroll"><table><thead><tr><th>Pattern</th><th>Samples</th><th>Correct</th><th>Wrong</th><th>Flat</th><th>Hit rate</th></tr></thead><tbody id="patternRows"></tbody></table></div>
 </section>
 <section class="panel" id="signals" hidden>
-<h2>৪. Rule-based BUY / SELL / WAIT গবেষণা</h2>
-<p><strong id="currentSignal">WAIT</strong></p><p id="currentReasons"></p>
-<p>এটি fixed-rule গবেষণা স্কোর, AI-প্রশিক্ষিত পূর্বাভাস নয়। Strength score জয়ের সম্ভাবনা নয়। অতীত ফলাফল ভবিষ্যৎ ফল নিশ্চিত করে না।</p>
+<h2>৪. Rule-based BUY / SELL গবেষণা</h2>
+<div id="signalCard" class="signal-card analyzing"><strong id="currentSignal">ANALYZING</strong><span id="currentMeta">সিগন্যাল প্রস্তুত হচ্ছে</span></div>
+<p id="currentReasons"></p>
+<p>এটি fixed-rule গবেষণা স্কোর, AI-প্রশিক্ষিত পূর্বাভাস নয়। Strength score জয়ের সম্ভাবনা নয়। অতীত ফলাফল ভবিষ্যৎ ফল নিশ্চিত করে না। দুর্বল বা অসম্পূর্ণ ডেটায় কোনো দিকনির্দেশক সিগন্যাল দেখানো হয় না।</p>
 <div class="scroll"><table><thead><tr><th>Split</th><th>Signals</th><th>BUY</th><th>SELL</th><th>Correct</th><th>Wrong</th><th>Flat</th><th>Hit rate</th></tr></thead><tbody id="signalRows"></tbody></table></div>
 </section>
 <section class="panel" id="latest" hidden>
