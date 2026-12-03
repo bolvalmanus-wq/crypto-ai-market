@@ -1,25 +1,9 @@
 import { normalizeBars } from "./market-data.js";
 import { replayCandles } from "./replay.js";
 import { analyzeStudies } from "./indicators.js";
+import { parseCandleFile } from "./import.js";
 const $=id=>document.getElementById(id);
 let lastResult=null;
-function parseCsv(text){
- const lines=text.replace(/^\uFEFF/,"").trim().split(/\r?\n/);
- if(lines.length<3)throw new Error("CSV-তে header সহ অন্তত ২টি candle থাকতে হবে।");
- const split=line=>{const out=[];let value="",quoted=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'&&line[i+1]==='"'&&quoted){value+='"';i++;}else if(c==='"')quoted=!quoted;else if(c===","&&!quoted){out.push(value.trim());value="";}else value+=c;}out.push(value.trim());return out;};
- const headers=split(lines[0]).map(x=>x.toLowerCase());
- const required=["timestamp","open","high","low","close"];
- for(const key of required)if(!headers.includes(key))throw new Error("CSV header-এ "+key+" কলাম নেই।");
- return lines.slice(1).filter(x=>x.trim()).map((line,index)=>{const cells=split(line),row={};headers.forEach((h,i)=>row[h]=cells[i]??"");if(!row.timestamp)throw new Error("CSV row "+(index+2)+"-এ timestamp নেই।");return row;});
-}
-function parseTimestamp(row){
- const raw=row.timestamp??row.time??row.date;
- if(typeof raw==="number"||/^\d+(\.\d+)?$/.test(String(raw).trim()))return Number(raw);
- const parsed=Date.parse(raw);return parsed;
-}
-function normalizeInput(rows){
- return rows.map(row=>({...row,timestamp:parseTimestamp(row),open:Number(row.open),high:Number(row.high),low:Number(row.low),close:Number(row.close),volume:row.volume===""||row.volume==null?null:Number(row.volume)}));
-}
 function showStats(normalized,replay){
  const o=replay.overall;
  $("stats").innerHTML=[
@@ -38,10 +22,8 @@ async function analyze(){
  const file=$("file").files[0];if(!file)return;
  $("analyze").disabled=true;$("status").textContent="ফাইল যাচাই ও replay চলছে…";
  try{
-  const raw=await file.text();let rows;
-  if(file.name.toLowerCase().endsWith(".json")){const parsed=JSON.parse(raw);rows=Array.isArray(parsed)?parsed:parsed.bars;if(!Array.isArray(rows))throw new Error("JSON-এ bars array পাওয়া যায়নি।");}
-  else rows=parseCsv(raw);
-  const bars=normalizeInput(rows);
+  const raw=await file.text();
+  const bars=parseCandleFile(raw,file.name);
   const normalized=normalizeBars(bars,{symbol:$("symbol").value,timeframe:$("timeframe").value,market:$("market").value,source:$("source").value});
   if(!normalized.valid)throw new Error(normalized.error+(normalized.row!==undefined?" (row "+(normalized.row+1)+")":""));
   const replay=replayCandles(normalized.bars);
