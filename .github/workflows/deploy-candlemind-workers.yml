@@ -1,0 +1,110 @@
+name: Deploy CANDLEMIND to Cloudflare Workers
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "candlemind/website/**"
+      - ".github/workflows/deploy-candlemind-workers.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: candlemind-cloudflare-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Worker and configure secrets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Validate deployment secrets and configure KV binding
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANDLEMIND_KV_NAMESPACE_ID: ${{ secrets.CANDLEMIND_KV_NAMESPACE_ID }}
+          CANDLEMIND_APP_TOKEN: ${{ secrets.CANDLEMIND_APP_TOKEN }}
+          CANDLEMIND_API_KEY_ENCRYPTION_SECRET: ${{ secrets.CANDLEMIND_API_KEY_ENCRYPTION_SECRET }}
+          CANDLEMIND_ADMIN_PASSWORD: ${{ secrets.CANDLEMIND_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CANDLEMIND_KV_NAMESPACE_ID CANDLEMIND_APP_TOKEN CANDLEMIND_API_KEY_ENCRYPTION_SECRET CANDLEMIND_ADMIN_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::Missing GitHub Actions secret: $name"; exit 1; fi
+          done
+          if ! [[ "$CANDLEMIND_API_KEY_ENCRYPTION_SECRET" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "::error::CANDLEMIND_API_KEY_ENCRYPTION_SECRET must contain exactly 64 hexadecimal characters."
+            exit 1
+          fi
+          if [ "${#CANDLEMIND_APP_TOKEN}" -lt 32 ] || [ "${#CANDLEMIND_ADMIN_PASSWORD}" -lt 16 ]; then
+            echo "::error::APP_TOKEN must be at least 32 characters and ADMIN_PASSWORD at least 16 characters."
+            exit 1
+          fi
+          sed -i "s/REPLACE_WITH_YOUR_KV_NAMESPACE_ID/$CANDLEMIND_KV_NAMESPACE_ID/" candlemind/website/wrangler.toml
+
+      - name: Deploy Worker and static admin page
+        working-directory: candlemind/website
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 deploy
+
+      - name: Store Worker secrets
+        working-directory: candlemind/website
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANDLEMIND_APP_TOKEN: ${{ secrets.CANDLEMIND_APP_TOKEN }}
+          CANDLEMIND_API_KEY_ENCRYPTION_SECRET: ${{ secrets.CANDLEMIND_API_KEY_ENCRYPTION_SECRET }}
+          CANDLEMIND_ADMIN_PASSWORD: ${{ secrets.CANDLEMIND_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$CANDLEMIND_APP_TOKEN" | npx --yes wrangler@4 secret put APP_TOKEN
+          printf '%s' "$CANDLEMIND_API_KEY_ENCRYPTION_SECRET" | npx --yes wrangler@4 secret put API_KEY_ENCRYPTION_SECRET
+          printf '%s' "$CANDLEMIND_ADMIN_PASSWORD" | npx --yes wrangler@4 secret put ADMIN_PASSWORD
+
+  build-apk:
+    name: Build APK with the configured app token
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+          accept-android-sdk-licenses: true
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build token-configured debug APK
+        working-directory: candlemind/android
+        env:
+          CANDLEMIND_APP_TOKEN: ${{ secrets.CANDLEMIND_APP_TOKEN }}
+        run: |
+          test -n "$CANDLEMIND_APP_TOKEN"
+          gradle --no-daemon -PCANDLEMIND_APP_TOKEN="$CANDLEMIND_APP_TOKEN" assembleDebug
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: candlemind-android-debug-apk
+          path: candlemind/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
