@@ -1,7 +1,67 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center" android:padding="24dp" android:background="#080D18">
-    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="CANDLEMIND AI" android:textColor="#36D6A5" android:textSize="28sp" android:textStyle="bold" android:layout_marginBottom="34dp"/>
-    <EditText android:id="@+id/websiteUrl" android:layout_width="match_parent" android:layout_height="54dp" android:hint="https://api.example.com" android:inputType="textUri" android:singleLine="true" android:textColor="#FFFFFF" android:textColorHint="#8998AD" android:padding="12dp" android:backgroundTint="#36D6A5"/>
-    <Button android:id="@+id/permissionButton" android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="22dp" android:text="FLOATING PERMISSION"/>
-    <Button android:id="@+id/startButton" android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="12dp" android:text="START SCREEN CAPTURE"/>
-</LinearLayout>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="#080D18">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:padding="24dp">
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="CANDLEMIND AI"
+            android:textColor="#36D6A5"
+            android:textSize="28sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="14dp"/>
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="স্ক্রিনশট শেয়ার করে চার্ট বিশ্লেষণ করুন"
+            android:textColor="#C5D0DF"
+            android:textSize="15sp"
+            android:gravity="center"
+            android:layout_marginBottom="22dp"/>
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="API Server URL"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold"
+            android:layout_marginBottom="6dp"/>
+        <EditText
+            android:id="@+id/websiteUrl"
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:hint="https://candlemind-ai....workers.dev"
+            android:inputType="textUri"
+            android:singleLine="true"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#8998AD"
+            android:padding="12dp"
+            android:backgroundTint="#36D6A5"
+            android:textSize="13sp"/>
+        <TextView
+            android:id="@+id/resultStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="ব্যবহার: চার্টের Screenshot নিন → Share → CANDLEMIND AI নির্বাচন করুন।"
+            android:textColor="#FFE08A"
+            android:textSize="15sp"
+            android:gravity="center"
+            android:padding="16dp"
+            android:layout_marginTop="18dp"/>
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="প্রতি বার Screenshot নিজে Share করতে হবে। অ্যাপ নিজে থেকে প্রতি মিনিটে স্ক্রিনশট তুলবে না। AI API-এর ফ্রি কোটা শেষ হলে বিশ্লেষণ সাময়িক বন্ধ হতে পারে।"
+            android:textColor="#8998AD"
+            android:textSize="12sp"
+            android:gravity="center"
+            android:layout_marginTop="12dp"/>
+    </LinearLayout>
+</ScrollView>
