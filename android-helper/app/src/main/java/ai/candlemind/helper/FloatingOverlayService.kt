@@ -21,21 +21,31 @@ class FloatingOverlayService : Service() {
     private var badge: TextView? = null
     private var receiverRegistered = false
     private var downX=0; private var downY=0; private var initX=0; private var initY=0; private var moved=false
+    private var timerLabel = "TIMER NOT READ"
+    private var currentDecision = "WAIT"
+    private var connectionLabel = "WEB NOT CONNECTED"
+    private var reasonLabel = "WAITING_FOR_FIRST_RESPONSE"
+
+    private fun render() {
+        badge?.text = "CANDLEMIND\n$timerLabel\n$connectionLabel\n$currentDecision"
+        badge?.contentDescription = reasonLabel
+    }
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 CaptureService.ACTION_TIMER_UPDATE -> {
                     val seconds = intent.getIntExtra(CaptureService.EXTRA_TIMER_SECONDS, -1)
-                    badge?.text = if (seconds in 0..60) "CANDLEMIND\nTIMER ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}\nCONNECTING / WAIT" else "CANDLEMIND\nTIMER NOT READ\nWAIT"
+                    timerLabel = if (seconds in 0..60) "TIMER ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}" else "TIMER NOT READ"
+                    render()
                 }
                 HelperApi.ACTION_RESULT -> {
                     val decision = intent.getStringExtra(HelperApi.EXTRA_DECISION) ?: "WAIT"
+                    currentDecision = if (decision == "BUY" || decision == "SELL") decision else "WAIT"
                     val connected = intent.getBooleanExtra(HelperApi.EXTRA_CONNECTED, false)
-                    val reason = intent.getStringExtra(HelperApi.EXTRA_REASON) ?: "NO_ANALYSIS"
-                    val safeDecision = if (decision == "BUY" || decision == "SELL") decision else "WAIT"
-                    badge?.text = "CANDLEMIND\n${if (connected) "WEB CONNECTED" else "WEB DISCONNECTED"}\n$safeDecision"
-                    badge?.contentDescription = reason
+                    connectionLabel = if (connected) "WEB CONNECTED" else "WEB DISCONNECTED"
+                    reasonLabel = intent.getStringExtra(HelperApi.EXTRA_REASON) ?: "NO_ANALYSIS"
+                    render()
                 }
             }
         }
@@ -46,7 +56,7 @@ class FloatingOverlayService : Service() {
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return }
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         badge = TextView(this).apply {
-            text = "CANDLEMIND\nWAITING FOR WEB"
+            text = "CANDLEMIND\nTIMER NOT READ\nWEB NOT CONNECTED\nWAIT"
             textSize = 13f
             setTextColor(0xFFFFFFFF.toInt())
             setPadding(18,12,18,12)
