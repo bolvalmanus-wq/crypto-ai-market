@@ -109,7 +109,8 @@ function replayCandles(bars, options = {}) {
     candleCount: data.length,
     records,
     overall,
-    patternStats: summarizePatterns(records),\n    chronologicalSplit: options.includeSplit === false ? null : chronologicalSplit(records, options.splitRatios),
+    patternStats: summarizePatterns(records),
+    chronologicalSplit: options.includeSplit === false ? null : chronologicalSplit(records, options.splitRatios),
     methodology: {
       featureTiming: "Features at index i use bars 0..i only",
       outcomeTiming: "The next candle i+1 is used only for outcome labeling",
