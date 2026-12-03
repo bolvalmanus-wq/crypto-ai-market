@@ -40,7 +40,8 @@ function summarizePatterns(records) {
 }
 
 function summarizeSignals(records) {
-  const active = records.filter(record => record.signal?.ready && record.signal.action !== "WAIT");
+  const active = records.filter(record => record.signal?.ready &&
+    (record.signal.action === "BUY" || record.signal.action === "SELL"));
   const correct = active.filter(record =>
     (record.signal.action === "BUY" && record.nextOutcome === "UP") ||
     (record.signal.action === "SELL" && record.nextOutcome === "DOWN"));
@@ -60,12 +61,6 @@ function summarizeSignals(records) {
   };
 }
 
-/**
- * Replay confirmed OHLCV bars in chronological order.
- * @param {Array} bars timestamp-ordered OHLCV bars
- * @param {Object} options { maxBars, atrPeriod, flatAtrFraction, minMoveAbs }
- * @returns {Object} replay dataset and descriptive pattern outcome statistics
- */
 function chronologicalSplit(records, ratios = {}) {
   const trainRatio = Number.isFinite(ratios.train) ? ratios.train : 0.7;
   const validationRatio = Number.isFinite(ratios.validation) ? ratios.validation : 0.15;
@@ -154,7 +149,7 @@ function replayCandles(bars, options = {}) {
       atrPeriod,
       lookAheadFeatures: false
     },
-    note: "Pattern hit rates are descriptive historical sample statistics, not calibrated probabilities or guarantees. Validate out of sample and by market, timeframe and data source."
+    note: "Only BUY/SELL are directional signals; ANALYZING is excluded from trade-performance counts. Hit rates are historical sample statistics, not calibrated probabilities or guarantees."
   };
 }
 
