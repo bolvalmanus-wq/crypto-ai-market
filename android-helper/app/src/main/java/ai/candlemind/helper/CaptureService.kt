@@ -22,11 +22,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * User-consented screen capture and on-device OCR of the visible timer.
- * No broker data/credentials are accessed and no trading actions are automated.
- * Timer OCR is a prototype; signal generation awaits validated chart OHLC extraction.
- */
+/** User-approved screen capture. OCR is sent to the web bridge as diagnostics only. */
 class CaptureService : Service() {
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
@@ -39,11 +35,10 @@ class CaptureService : Service() {
         createNotificationChannel()
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("CANDLEMIND screen connection")
-            .setContentText("Consented capture active; timer OCR prototype running.")
+            .setContentText("Screen capture active; OCR and web connection status available.")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
             .build()
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         } else startForeground(NOTIFICATION_ID, notification)
@@ -59,7 +54,6 @@ class CaptureService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projection = manager.getMediaProjection(resultCode, resultData)
         projection?.registerCallback(object : MediaProjection.Callback() {
@@ -90,8 +84,7 @@ class CaptureService : Service() {
             try {
                 val plane = frame.planes[0]
                 val pixelStride = plane.pixelStride
-                val rowStride = plane.rowStride
-                val rowPadding = rowStride - pixelStride * width
+                val rowPadding = plane.rowStride - pixelStride * width
                 val bitmap = Bitmap.createBitmap(width + rowPadding / pixelStride, height, Bitmap.Config.ARGB_8888)
                 bitmap.copyPixelsFromBuffer(plane.buffer)
                 val cropped = Bitmap.createBitmap(bitmap, 0, 0, width, height)
@@ -99,14 +92,15 @@ class CaptureService : Service() {
                 frame.close()
                 recognizer.process(InputImage.fromBitmap(cropped, 0))
                     .addOnSuccessListener { result ->
-                        val detected = TimerOcr.parse(result.text)
-                        val event = Intent(ACTION_TIMER_UPDATE).setPackage(packageName)
-                            .putExtra(EXTRA_TIMER_SECONDS, detected ?: -1)
-                            .putExtra(EXTRA_OCR_TEXT, result.text.take(500))
-                        sendBroadcast(event)
+                        val detected = TimerOcr.parse(result.text) ?: -1
+                        sendBroadcast(Intent(ACTION_TIMER_UPDATE).setPackage(packageName)
+                            .putExtra(EXTRA_TIMER_SECONDS, detected)
+                            .putExtra(EXTRA_OCR_TEXT, result.text.take(500)))
+                        HelperApi.sendOcr(this, detected, result.text)
                     }
                     .addOnFailureListener {
                         sendBroadcast(Intent(ACTION_TIMER_UPDATE).setPackage(packageName).putExtra(EXTRA_TIMER_SECONDS, -1))
+                        HelperApi.sendOcr(this, -1, "")
                     }
                     .addOnCompleteListener {
                         cropped.recycle()
@@ -141,7 +135,6 @@ class CaptureService : Service() {
         recognizer.close()
         super.onDestroy()
     }
-
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
