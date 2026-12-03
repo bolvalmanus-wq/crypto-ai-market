@@ -1,5 +1,6 @@
 // Research-only next-candle bias score. Uses features through the decision candle only.
 // Strength is a normalized rule score, never a calibrated probability.
+// The UI exposes directional signals only: BUY or SELL. ANALYZING is a non-signal state.
 import { analyzeCandles } from "./candle-lab.js";
 import { analyzeStudies, validBars } from "./indicators.js";
 
@@ -9,7 +10,7 @@ function buildSignals(bars, options = {}) {
   const studies = analyzeStudies(bars, options);
   const threshold = Number.isFinite(options.threshold) ? Math.max(0, options.threshold) : 2.25;
   const signals = bars.map((bar, index) => {
-    const value = (key) => studies.studies[key]?.[index] ?? null;
+    const value = key => studies.studies[key]?.[index] ?? null;
     const macd = studies.studies.macd;
     const stoch = studies.studies.stochastic;
     const bands = studies.studies.bollinger;
@@ -17,9 +18,9 @@ function buildSignals(bars, options = {}) {
     const rsi = value("rsi"), histogram = macd.histogram[index];
     const priorHistogram = index > 0 ? macd.histogram[index - 1] : null;
     const k = stoch.k[index], d = stoch.d[index], middle = bands.middle[index];
-    const available = [ema9, ema20, rsi, histogram, k, d, middle].every(x => Number.isFinite(x));
+    const available = [ema9, ema20, rsi, histogram, k, d, middle].every(Number.isFinite);
     if (!available) return {
-      index, timestamp: bar.timestamp ?? null, action: "WAIT",
+      index, timestamp: bar.timestamp ?? null, action: "ANALYZING",
       score: 0, strengthScore: 0, reasons: ["Indicator warm-up: insufficient history"],
       ready: false, calibratedProbability: null
     };
@@ -42,24 +43,21 @@ function buildSignals(bars, options = {}) {
       .filter(pattern => pattern.direction !== "NEUTRAL")
       .sort((a, b) => b.confidence - a.confidence);
     const pattern = directionalPatterns[0];
-    if (pattern) {
-      const points = pattern.direction === "BULLISH" ? 0.75 : -0.75;
-      add(points, pattern.label + " candidate");
-    }
+    if (pattern) add(pattern.direction === "BULLISH" ? 0.75 : -0.75, pattern.label + " candidate");
 
-    const action = score >= threshold ? "BUY" : score <= -threshold ? "SELL" : "WAIT";
+    const action = score >= threshold ? "BUY" : score <= -threshold ? "SELL" : "ANALYZING";
     return {
       index, timestamp: bar.timestamp ?? null, action,
       score: Number(score.toFixed(2)),
       strengthScore: Number(Math.min(100, Math.abs(score) / 5.75 * 100).toFixed(1)),
-      reasons: reasons.length ? reasons : ["Indicator evidence is mixed or weak"],
-      ready: true,
+      reasons: reasons.length ? reasons : ["Directional evidence is not strong enough yet"],
+      ready: action === "BUY" || action === "SELL",
       calibratedProbability: null
     };
   });
   return {
-    schema: "candlemind-rule-signal-v1", valid: true, signals, threshold,
-    note: "BUY/SELL/WAIT are research labels from a fixed rule score. StrengthScore is not a win probability; no machine-learning model or calibrated forecast is claimed."
+    schema: "candlemind-directional-signal-v2", valid: true, signals, threshold,
+    note: "Only BUY and SELL are trade signals. ANALYZING means no validated directional signal is available; it is not a trade instruction. StrengthScore is not a win probability."
   };
 }
 
