@@ -36,7 +36,16 @@ class FloatingOverlayService : Service() {
             when (intent?.action) {
                 CaptureService.ACTION_TIMER_UPDATE -> {
                     val seconds = intent.getIntExtra(CaptureService.EXTRA_TIMER_SECONDS, -1)
-                    timerLabel = if (seconds in 0..60) "TIMER ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}" else "TIMER NOT READ"
+                    val count = intent.getIntExtra(CaptureService.EXTRA_CANDLE_COUNT, 0)
+                    val confidence = intent.getDoubleExtra(CaptureService.EXTRA_CHART_CONFIDENCE, 0.0)
+                    timerLabel = if (seconds in 0..60) {
+                        "TIMER ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')} | BARS $count | ${(confidence * 100).toInt()}%"
+                    } else "TIMER NOT READ | BARS $count"
+                    val chartReason = intent.getStringExtra(CaptureService.EXTRA_CHART_REASON)
+                    if (count < 35 || confidence < 0.80) {
+                        currentDecision = "WAIT"
+                        reasonLabel = chartReason ?: "CHART_DATA_NOT_READY"
+                    }
                     render()
                 }
                 HelperApi.ACTION_RESULT -> {
