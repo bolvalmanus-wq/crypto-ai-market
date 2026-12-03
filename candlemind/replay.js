@@ -7,7 +7,6 @@ import { buildSignals } from "./signal.js";
 
 const number = value => Number(value);
 const clampLimit = value => Number.isInteger(value) && value > 0 ? value : 2000;
-const safeRate = (hits, total) => total ? hits / total : null;
 
 function classifyOutcome(bar, threshold) {
   const body = number(bar.close) - number(bar.open);
@@ -83,6 +82,7 @@ function replayCandles(bars, options = {}) {
       index: i,
       timestamp: current.timestamp ?? null,
       candle: { open: number(current.open), high: number(current.high), low: number(current.low), close: number(current.close), volume: current.volume ?? null },
+      signal: signalResult.signals[i],
       features: {
         candleMetrics: candleLab.candles[i].metrics,
         patterns: patterns.map(pattern => ({ ...pattern })),
@@ -122,6 +122,7 @@ function replayCandles(bars, options = {}) {
     candleCount: data.length,
     records,
     overall,
+    signalStats,
     patternStats: summarizePatterns(records),
     chronologicalSplit: options.includeSplit === false ? null : chronologicalSplit(records, options.splitRatios),
     methodology: {
