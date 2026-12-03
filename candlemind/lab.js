@@ -2,12 +2,13 @@ import { normalizeBars } from "./market-data.js";
 import { replayCandles } from "./replay.js";
 import { analyzeStudies } from "./indicators.js";
 import { parseCandleFile } from "./import.js";
+import { buildSignals } from "./signal.js";
 const $=id=>document.getElementById(id);
 let lastResult=null;
 function showStats(normalized,replay){
  const o=replay.overall;
  $("stats").innerHTML=[
- ["Candles",replay.candleCount],["Evaluated",o.evaluated],["Next UP",o.up],["Next DOWN",o.down],["Flat",o.flat],["Missing volume",normalized.quality.missingVolume],["Data gaps",normalized.quality.gaps]
+ ["Candles",replay.candleCount],["Evaluated",o.evaluated],["Next UP",o.up],["Next DOWN",o.down],["Flat",o.flat],["Missing volume",normalized.quality.missingVolume],["Data gaps",normalized.quality.gaps],["BUY signals",replay.signalStats.buy],["SELL signals",replay.signalStats.sell],["Test hit rate",replay.signalStatsBySplit.test.directionalHitRate===null?"—":(replay.signalStatsBySplit.test.directionalHitRate*100).toFixed(1)+"%"]
  ].map(([label,value])=>'<div class="stat"><b>'+value+'</b><span>'+label+'</span></div>').join("");
  $("method").textContent="Source: "+normalized.metadata.source+" · "+normalized.metadata.symbol+" · "+normalized.metadata.timeframe+" · "+normalized.metadata.market+" · Features use current and earlier candles only; next candle is only an outcome label.";
  $("summary").hidden=false;
@@ -17,6 +18,12 @@ function showStats(normalized,replay){
  const flat=[];for(const [key,value] of Object.entries(studies)){if(value&&typeof value==="object"){for(const [sub,v] of Object.entries(value))flat.push([key+" · "+sub,v]);}else flat.push([key,value]);}
  $("studyRows").innerHTML=flat.map(([k,v])=>'<tr><td>'+k+'</td><td>'+(v===null||!Number.isFinite(v)?"Warm-up / N/A":Number(v).toFixed(6))+'</td></tr>').join("");
  $("latest").hidden=false;
+ const current=buildSignals(normalized.bars).signals.at(-1);
+ $("currentSignal").textContent=current.action+" · score "+current.score+" · strength "+current.strengthScore+"/100";
+ $("currentReasons").textContent=current.reasons.join(" | ");
+ const split=replay.signalStatsBySplit;
+ $("signalRows").innerHTML=["train","validation","test"].map(name=>{const s=split[name];const rate=s.directionalHitRate===null?"—":(s.directionalHitRate*100).toFixed(1)+"%";return "<tr><td>"+name+"</td><td>"+s.evaluated+"</td><td>"+s.buy+"</td><td>"+s.sell+"</td><td>"+s.correct+"</td><td>"+s.incorrect+"</td><td>"+s.flat+"</td><td>"+rate+"</td></tr>";}).join("");
+ $("signals").hidden=false;
 }
 async function analyze(){
  const file=$("file").files[0];if(!file)return;
