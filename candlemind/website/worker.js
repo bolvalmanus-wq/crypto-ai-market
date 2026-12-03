@@ -185,19 +185,50 @@ async function analyze(request, env) {
   }
 }
 
+function adminAuthorized(request, env) {
+  const expected = env.ADMIN_PASSWORD || "";
+  const header = request.headers.get("Authorization") || "";
+  if (!expected || !header.startsWith("Basic ")) return false;
+  try {
+    const decoded = atob(header.slice(6));
+    const separator = decoded.indexOf(":");
+    if (separator < 0 || decoded.slice(0, separator) !== "admin") return false;
+    const supplied = decoded.slice(separator + 1);
+    const a = new TextEncoder().encode(supplied);
+    const b = new TextEncoder().encode(expected);
+    if (a.length !== b.length) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+    return diff === 0;
+  } catch {
+    return false;
+  }
+}
+
+function adminChallenge() {
+  return new Response("Admin authentication required.", {
+    status: 401,
+    headers: { "WWW-Authenticate": 'Basic realm="CANDLEMIND Admin", charset="UTF-8"', "Cache-Control": "no-store" }
+  });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.hostname === env.ADMIN_HOST && url.pathname === "/save-key") {
+    if (url.pathname === "/save-key") {
+      if (!adminAuthorized(request, env)) return adminChallenge();
       if (request.method !== "POST") return response({ success: false, error: "Method not allowed." }, 405);
       return saveKey(request, env);
     }
-    if (url.hostname === env.API_HOST && url.pathname === "/analyze") {
+    if (url.pathname === "/analyze") {
       if (request.method !== "POST") return response({ success: false, error: "Method not allowed." }, 405);
       return analyze(request, env);
     }
     if (url.pathname === "/health") return response({ success: true, system: "CANDLEMIND AI", status: "online" });
-    if (url.hostname === env.ADMIN_HOST && env.ASSETS) return env.ASSETS.fetch(new Request(new URL("/index.html", url), { method: "GET" }));
+    if ((url.pathname === "/" || url.pathname === "/index.html") && env.ASSETS) {
+      if (!adminAuthorized(request, env)) return adminChallenge();
+      return env.ASSETS.fetch(new Request(new URL("/index.html", url), { method: "GET" }));
+    }
     return response({ success: false, error: "Not found." }, 404);
   }
 };

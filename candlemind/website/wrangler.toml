@@ -1,15 +1,12 @@
 name = "candlemind-ai"
 main = "worker.js"
 compatibility_date = "2026-11-01"
+workers_dev = true
 
 [assets]
 directory = "./public"
 binding = "ASSETS"
 not_found_handling = "none"
-
-[vars]
-ADMIN_HOST = "admin.example.com"
-API_HOST = "api.example.com"
 
 [[kv_namespaces]]
 binding = "CANDLEMIND_KEYS"
