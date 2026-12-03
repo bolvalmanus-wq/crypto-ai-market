@@ -4,7 +4,7 @@ import { buildSignals } from "./signal.js";
 
 function bars(count = 100, mode = "up") {
   return Array.from({ length: count }, (_, i) => {
-    const close = mode === "up" ? 100 + i * 0.8 : mode === "down" ? 200 - i * 0.8 : 100 + Math.sin(i / 3);
+    const close = mode === "up" ? 100 + i * 0.8 : mode === "down" ? 200 - i * 0.8 - i * i * 0.001 : 100 + Math.sin(i / 3);
     const open = close + (mode === "down" ? 0.35 : -0.35);
     return { timestamp: 1700000000000 + i * 60000, open, high: Math.max(open, close) + 0.25, low: Math.min(open, close) - 0.25, close, volume: 100 + i };
   });
