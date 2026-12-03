@@ -15,5 +15,20 @@
       "type": "image/svg+xml",
       "purpose": "any maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "CANDLEMIND Candle Lab",
+      "short_name": "Candle Lab",
+      "description": "Import and analyze candle history locally",
+      "url": "/candlemind/lab.html",
+      "icons": [
+        {
+          "src": "/app-icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
   ]
 }

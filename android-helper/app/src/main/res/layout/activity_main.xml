@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+        <TextView
+            android:id="@+id/introText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="CANDLEMIND AI Helper&#10;Pocket Option-এ M1 চার্ট চালু রাখুন। অন্তত ৩৫টি ক্যান্ডেল দৃশ্যমান রাখুন। চার্ট ROI ও ওপর/নিচের দাম ক্যালিব্রেট করুন। সবুজ bullish ও লাল bearish ক্যান্ডেল ধরে পরীক্ষামূলক বিশ্লেষণ চলে।"
+            android:textSize="15sp"
+            android:paddingBottom="12dp" />
+        <EditText android:id="@+id/endpointInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="ওয়েব অ্যাপ HTTPS মূল ঠিকানা" android:inputType="textUri" android:singleLine="true"/>
+        <EditText android:id="@+id/leftInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Chart left (0–1)" android:inputType="numberDecimal" android:singleLine="true"/>
+        <EditText android:id="@+id/topInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Chart top (0–1)" android:inputType="numberDecimal" android:singleLine="true"/>
+        <EditText android:id="@+id/rightInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Chart right (0–1)" android:inputType="numberDecimal" android:singleLine="true"/>
+        <EditText android:id="@+id/bottomInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Chart bottom (0–1)" android:inputType="numberDecimal" android:singleLine="true"/>
+        <EditText android:id="@+id/highPriceInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="চার্টের উপরের দৃশ্যমান দাম" android:inputType="numberDecimal" android:singleLine="true"/>
+        <EditText android:id="@+id/lowPriceInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="চার্টের নিচের দৃশ্যমান দাম" android:inputType="numberDecimal" android:singleLine="true"/>
+        <Button android:id="@+id/saveButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="সেটিংস সংরক্ষণ"/>
+        <Button android:id="@+id/overlayButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="১. Floating overlay অনুমতি"/>
+        <Button android:id="@+id/captureButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="২. Screen capture চালু করুন"/>
+        <Button android:id="@+id/stopButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Capture বন্ধ করুন"/>
+        <TextView android:id="@+id/statusText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="প্রথমে সেটিংস সংরক্ষণ করুন।" android:textSize="14sp" android:paddingTop="12dp"/>
+    </LinearLayout>
+</ScrollView>

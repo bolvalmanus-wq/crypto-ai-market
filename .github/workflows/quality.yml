@@ -1,7 +1,7 @@
 name: Project quality checks
 on:
   push:
-    branches: [main]
+    branches: [main, candlemind-ai-v1]
   pull_request:
     branches: [main]
 permissions:

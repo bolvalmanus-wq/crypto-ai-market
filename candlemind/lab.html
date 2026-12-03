@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1425">
+<title>CANDLEMIND AI · Candle Lab</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#08111f;color:#eef5ff}
+*{box-sizing:border-box}body{margin:0 auto;max-width:980px;padding:22px 14px 50px}
+header{margin-bottom:20px}h1{font-size:clamp(25px,5vw,38px);margin:0;color:#9bcaff}p{color:#aabbd2;line-height:1.55}
+.panel{background:#111f32;border:1px solid #2d4563;border-radius:14px;padding:16px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+label{display:grid;gap:6px;color:#c5d5e9;font-size:13px}
+input,select{width:100%;padding:11px;border:1px solid #405a7b;border-radius:9px;background:#0a1728;color:#fff}
+button{border:0;border-radius:9px;padding:11px 16px;background:#347fe1;color:#fff;font-weight:750;margin:8px 8px 0 0}
+button:disabled{opacity:.5}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:9px}
+.stat{background:#192b43;border-radius:10px;padding:12px}.stat b{display:block;font-size:23px;color:#fff}.stat span{font-size:12px;color:#aabbd2}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:9px;border-bottom:1px solid #2b405b}th{color:#9bcaff}
+.scroll{overflow:auto}.good{color:#4be0aa}.bad{color:#ff8798}.warn{color:#ffd36e}
+#status{white-space:pre-wrap;font-size:13px}small{color:#95a9c2}
+.signal-card{border:1px solid #36506e;border-radius:12px;padding:16px;margin:12px 0;text-align:center}
+.signal-card strong{display:block;font-size:32px;letter-spacing:1px}.signal-card.buy{border-color:#238a65;color:#4be0aa}.signal-card.sell{border-color:#a34555;color:#ff8798}.signal-card.analyzing{color:#ffd36e}
+</style>
+</head>
+<body>
+<header><div style="font-size:11px;letter-spacing:2px;color:#76b5ff;font-weight:800">ADVANCED CANDLE INTELLIGENCE</div><h1>CANDLEMIND AI — Candle Lab</h1><p>CSV/JSON ফাইল থেকে লোকাল ব্রাউজারেই ক্যান্ডেল যাচাই, ইন্ডিকেটর ও পরবর্তী ক্যান্ডেলের ঐতিহাসিক ফলাফল বিশ্লেষণ করুন। কোনো ডেটা সার্ভারে আপলোড হয় না।</p><p id="apiHealth" role="status" aria-live="polite">Backend API: পরীক্ষা করা হচ্ছে…</p></header>
+<section class="panel">
+<h2>১. ডেটা ও মার্কেটের পরিচয়</h2>
+<div class="grid">
+<label>Symbol<input id="symbol" value="BTCUSDT" maxlength="30"></label>
+<label>Timeframe<select id="timeframe"><option value="1M">1 Minute</option><option value="5M">5 Minutes</option><option value="15M">15 Minutes</option><option value="30M">30 Minutes</option><option value="1H">1 Hour</option><option value="4H">4 Hours</option></select></label>
+<label>Market<select id="market"><option value="REGULAR">Regular Market</option><option value="OTC">OTC (শুধু OTC source data)</option><option value="DEMO">Synthetic demo only</option></select></label>
+<label>Data source<input id="source" value="User supplied CSV/JSON" maxlength="80"></label>
+<label style="grid-column:1/-1">OHLCV CSV বা JSON ফাইল<input id="file" type="file" accept=".csv,.json,application/json,text/csv"></label>
+</div>
+<p class="warn"><strong>নোট:</strong> Demo Data কৃত্রিম—এটি Pocket Option বা লাইভ মার্কেটের ডেটা নয়। OTC button তৃতীয় পক্ষের read-only feed ব্যবহার করে; এটি অফিসিয়াল Pocket Option API নয় এবং ব্রোকার চার্টের সঙ্গে আগে মিলিয়ে নিতে হবে। নিজের আসল candle data CSV/JSON দিয়েও দিতে পারবেন।</p>
+<p><small>CSV header: timestamp,open,high,low,close,volume (volume ঐচ্ছিক)। Timestamp ISO-8601, Unix seconds অথবা Unix milliseconds হতে পারে। JSON: array of candles অথবা { "bars": [...] }।</small></p>
+<button id="otcFetch" type="button">OTC থেকে closed candles আনুন</button><button id="analyze" disabled>ফাইল নির্বাচন করুন</button><button id="demo" type="button">ডেমো ডেটা দিয়ে পরীক্ষা</button><button id="template" type="button">JSON টেমপ্লেট ডাউনলোড</button><button id="export" disabled>ফলাফল JSON ডাউনলোড</button>
+<div id="status" role="status">এখানে ফাইল নির্বাচন করুন। বিশ্লেষণ আপনার ডিভাইসেই হবে।</div>
+</section>
+<section class="panel" id="summary" hidden>
+<h2>২. ডেটা ও replay সারাংশ</h2><div class="stats" id="stats"></div><p id="method"></p>
+</section>
+<section class="panel" id="patterns" hidden>
+<h2>৩. ক্যান্ডেল প্যাটার্নের ঐতিহাসিক ফলাফল</h2>
+<p>এটি শুধু নমুনায় পরবর্তী ক্যান্ডেলের দিকের সাথে মিলের হার; ভবিষ্যৎ সম্ভাবনা বা নিশ্চিত signal নয়।</p>
+<div class="scroll"><table><thead><tr><th>Pattern</th><th>Samples</th><th>Correct</th><th>Wrong</th><th>Flat</th><th>Hit rate</th></tr></thead><tbody id="patternRows"></tbody></table></div>
+</section>
+<section class="panel" id="signals" hidden>
+<h2>৪. Rule-based BUY / SELL গবেষণা</h2>
+<div id="signalCard" class="signal-card analyzing"><strong id="currentSignal">ANALYZING</strong><span id="currentMeta">সিগন্যাল প্রস্তুত হচ্ছে</span></div>
+<p id="currentReasons"></p>
+<p>এটি fixed-rule গবেষণা স্কোর, AI-প্রশিক্ষিত পূর্বাভাস নয়। Strength score জয়ের সম্ভাবনা নয়। অতীত ফলাফল ভবিষ্যৎ ফল নিশ্চিত করে না। দুর্বল বা অসম্পূর্ণ ডেটায় কোনো দিকনির্দেশক সিগন্যাল দেখানো হয় না।</p>
+<div class="scroll"><table><thead><tr><th>Split</th><th>Signals</th><th>BUY</th><th>SELL</th><th>Correct</th><th>Wrong</th><th>Flat</th><th>Hit rate</th></tr></thead><tbody id="signalRows"></tbody></table></div>
+</section>
+<section class="panel" id="latest" hidden>
+<h2>৫. সর্বশেষ ক্যান্ডেলের indicator snapshot</h2><div class="scroll"><table><thead><tr><th>Study</th><th>Value</th></tr></thead><tbody id="studyRows"></tbody></table></div>
+</section>
+<script type="module" src="./lab.js"></script>
+</body></html>
