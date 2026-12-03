@@ -15,12 +15,10 @@ const mean = xs => xs.reduce((a,b)=>a+b,0)/xs.length;
 function sma(values, period) {
   const out=nulls(values.length);
   if (!Number.isInteger(period)||period<1) return out;
-  let sum=0;
-  for(let i=0;i<values.length;i++){
-    if(!isNum(values[i])) continue;
-    sum+=n(values[i]);
-    if(i>=period) sum-=n(values[i-period]);
-    if(i>=period-1) out[i]=sum/period;
+  for(let i=period-1;i<values.length;i++){
+    const window=values.slice(i-period+1,i+1);
+    if(window.some(v=>!isNum(v))) continue;
+    out[i]=mean(window.map(n));
   }
   return out;
 }
