@@ -20,7 +20,10 @@ function showStats(normalized,replay){
  $("studyRows").innerHTML=flat.map(([k,v])=>'<tr><td>'+k+'</td><td>'+(v===null||!Number.isFinite(v)?"Warm-up / N/A":Number(v).toFixed(6))+'</td></tr>').join("");
  $("latest").hidden=false;
  const current=buildSignals(normalized.bars).signals.at(-1);
- $("currentSignal").textContent=current.action+" · score "+current.score+" · strength "+current.strengthScore+"/100";
+ const card=$("signalCard");
+ card.className="signal-card "+(current.action==="BUY"?"buy":current.action==="SELL"?"sell":"analyzing");
+ $("currentSignal").textContent=current.action;
+ $("currentMeta").textContent=current.ready?"Score "+current.score+" · Strength "+current.strengthScore+"/100":"পর্যাপ্ত তথ্য পাওয়া যাচ্ছে না — কোনো দিকনির্দেশক সিগন্যাল নেই";
  $("currentReasons").textContent=current.reasons.join(" | ");
  const split=replay.signalStatsBySplit;
  $("signalRows").innerHTML=["train","validation","test"].map(name=>{const s=split[name];const rate=s.directionalHitRate===null?"—":(s.directionalHitRate*100).toFixed(1)+"%";return "<tr><td>"+name+"</td><td>"+s.evaluated+"</td><td>"+s.buy+"</td><td>"+s.sell+"</td><td>"+s.correct+"</td><td>"+s.incorrect+"</td><td>"+s.flat+"</td><td>"+rate+"</td></tr>";}).join("");
