@@ -69,7 +69,7 @@ object ChartCalibration {
             var last = x
             var gap = 0
             x++
-            while (x < width && gap <= 2) {
+            while (x < width && gap <= 1) {
                 if (active[x]) { last = x; gap = 0 } else gap++
                 x++
             }
@@ -116,8 +116,9 @@ object ChartCalibration {
         }
         if (candles.size < 35) return Result(emptyList(), 0.0, "CANDLE_COLOR_OR_GEOMETRY_CONFIDENCE_LOW")
         val currentStart = capturedAtMs - (60 - secondsToClose) * 1000L
-        val ordered = candles.takeLast(80).mapIndexed { index, candle ->
-            candle + ("timestamp" to (currentStart - (candles.size - 1 - index) * 60_000L))
+        val selected = candles.takeLast(80)
+        val ordered = selected.mapIndexed { index, candle ->
+            candle + ("timestamp" to (currentStart - (selected.size - 1 - index) * 60_000L))
         }
         val confidence = (accepted.toDouble() / spans.size).coerceIn(0.0, 1.0)
         return Result(ordered, confidence, "SCREEN_OHLC_ESTIMATE_REQUIRES_LIVE_VALIDATION")
