@@ -22,12 +22,13 @@ Honor/MagicOS battery management may constrain background operation. Overlay per
 - No broker login, cookies, credentials, Accessibility-based broker action, or trade-click automation.
 
 ## Calibration
-1. Open the Helper and enter the deployed HTTPS web-app root URL (not the API path).
-2. Set chart left/top/right/bottom as fractions of the full screen (0.0–1.0), tightly around the candle plot area. Exclude menus, price labels and other overlays.
-3. Enter the price at the top and bottom edges of that plot area. The top price must be greater than the bottom price.
-4. Save, grant overlay permission, then approve Android screen capture.
-5. The parser assumes green bullish candles and red bearish candles. If the broker theme differs, it should remain WAIT rather than be treated as calibrated.
-6. Confirm the overlay reports at least 35 bars and stable extraction before interpreting any research signal.
+1. In Pocket Option, manually select the intended asset/market and set the chart timeframe to 1 minute (M1). Keep that chart visible while capture is running.
+2. Open the Helper and enter the deployed HTTPS web-app root URL (not the API path).
+3. Set chart left/top/right/bottom as fractions of the full screen (0.0–1.0), tightly around the candle plot area. Exclude menus, price labels and other overlays.
+4. Enter the price at the top and bottom edges of that plot area. The top price must be greater than the bottom price.
+5. Save, grant overlay permission, then approve Android screen capture.
+6. The parser assumes green bullish candles and red bearish candles. If the broker theme differs, it should remain WAIT rather than be treated as calibrated.
+7. Confirm the overlay reports at least 35 bars and stable extraction before interpreting any research signal.
 
 ## Important limitations / release blockers
 - Pixel-derived OHLC is experimental and has not been validated against Pocket Option's exact chart rendering, zoom, colors, anti-aliasing, grid lines, or device scaling.
