@@ -33,7 +33,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 <label>Data source<input id="source" value="User supplied CSV/JSON" maxlength="80"></label>
 <label style="grid-column:1/-1">OHLCV CSV বা JSON ফাইল<input id="file" type="file" accept=".csv,.json,application/json,text/csv"></label>
 </div>
-<p><small>CSV header: timestamp,open,high,low,close,volume (volume ঐচ্ছিক)। Timestamp ISO-8601 বা Unix milliseconds হতে হবে। JSON: array of candles অথবা { "bars": [...] }।</small></p>
+<p><small>CSV header: timestamp,open,high,low,close,volume (volume ঐচ্ছিক)। Timestamp ISO-8601, Unix seconds অথবা Unix milliseconds হতে পারে। JSON: array of candles অথবা { "bars": [...] }।</small></p>
 <button id="analyze" disabled>ফাইল নির্বাচন করুন</button><button id="export" disabled>ফলাফল JSON ডাউনলোড</button>
 <div id="status" role="status">এখানে ফাইল নির্বাচন করুন। বিশ্লেষণ আপনার ডিভাইসেই হবে।</div>
 </section>
@@ -46,8 +46,14 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 <p>এটি শুধু নমুনায় পরবর্তী ক্যান্ডেলের দিকের সাথে মিলের হার; ভবিষ্যৎ সম্ভাবনা বা নিশ্চিত signal নয়।</p>
 <div class="scroll"><table><thead><tr><th>Pattern</th><th>Samples</th><th>Correct</th><th>Wrong</th><th>Flat</th><th>Hit rate</th></tr></thead><tbody id="patternRows"></tbody></table></div>
 </section>
+<section class="panel" id="signals" hidden>
+<h2>৪. Rule-based BUY / SELL / WAIT গবেষণা</h2>
+<p><strong id="currentSignal">WAIT</strong></p><p id="currentReasons"></p>
+<p>এটি fixed-rule গবেষণা স্কোর, AI-প্রশিক্ষিত পূর্বাভাস নয়। Strength score জয়ের সম্ভাবনা নয়। অতীত ফলাফল ভবিষ্যৎ ফল নিশ্চিত করে না।</p>
+<div class="scroll"><table><thead><tr><th>Split</th><th>Signals</th><th>BUY</th><th>SELL</th><th>Correct</th><th>Wrong</th><th>Flat</th><th>Hit rate</th></tr></thead><tbody id="signalRows"></tbody></table></div>
+</section>
 <section class="panel" id="latest" hidden>
-<h2>৪. সর্বশেষ ক্যান্ডেলের indicator snapshot</h2><div class="scroll"><table><thead><tr><th>Study</th><th>Value</th></tr></thead><tbody id="studyRows"></tbody></table></div>
+<h2>৫. সর্বশেষ ক্যান্ডেলের indicator snapshot</h2><div class="scroll"><table><thead><tr><th>Study</th><th>Value</th></tr></thead><tbody id="studyRows"></tbody></table></div>
 </section>
 <script type="module" src="./lab.js"></script>
 </body></html>
