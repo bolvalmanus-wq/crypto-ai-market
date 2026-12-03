@@ -33,7 +33,7 @@ async function analyze(){
   const bars=parseCandleFile(raw,file.name);
   const normalized=normalizeBars(bars,{symbol:$("symbol").value,timeframe:$("timeframe").value,market:$("market").value,source:$("source").value});
   if(!normalized.valid)throw new Error(normalized.error+(normalized.row!==undefined?" (row "+(normalized.row+1)+")":""));
-  const replay=replayCandles(normalized.bars);
+  const replay=replayCandles(normalized.bars,{market:normalized.metadata.market,timeframe:normalized.metadata.timeframe,source:normalized.metadata.source});
   if(!replay.valid)throw new Error(replay.error);
   lastResult={metadata:normalized.metadata,quality:normalized.quality,replay};
   showStats(normalized,replay);
