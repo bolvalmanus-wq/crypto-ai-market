@@ -12,16 +12,20 @@ import java.util.concurrent.Executors
 /** HTTPS transport. Directional decisions require calibrated OHLC and a server-validated response. */
 object HelperApi {
     private val executor = Executors.newSingleThreadExecutor()
-    @Volatile private var lastSendMs = 0L
+    @Volatile private var lastOcrSendMs = 0L
+    @Volatile private var lastOhlcSendMs = 0L
 
     fun sendOcr(context: Context, timerSeconds: Int, ocrText: String, diagnostic: String = "OCR_ONLY") {
+        val now = System.currentTimeMillis()
+        if (now - lastOcrSendMs < 15_000) return
+        lastOcrSendMs = now
         val payload = JSONObject()
             .put("kind", "ocr_timer")
             .put("capturedAt", Instant.now().toString())
             .put("timerSeconds", if (timerSeconds in 0..60) timerSeconds else JSONObject.NULL)
             .put("text", ocrText.take(500))
             .put("diagnostic", diagnostic)
-        send(context, payload)
+        send(context, payload, isOhlc = false)
     }
 
     fun sendOhlc(
@@ -49,12 +53,15 @@ object HelperApi {
             .put("timeframeSeconds", 60)
             .put("secondsToClose", secondsToClose)
             .put("candles", candleArray)
-        send(context, payload)
+        send(context, payload, isOhlc = true)
     }
 
-    private fun send(context: Context, payload: JSONObject) {
+    private fun send(context: Context, payload: JSONObject, isOhlc: Boolean) {
         val now = System.currentTimeMillis()
-        if (now - lastSendMs < 5_000) return
+        if (isOhlc) {
+            if (now - lastOhlcSendMs < 5_000) return
+            lastOhlcSendMs = now
+        }
         val base = context.getSharedPreferences("candlemind", Context.MODE_PRIVATE)
             .getString("web_base_url", "")?.trim().orEmpty().trimEnd('/')
         if (!base.startsWith("https://")) {
