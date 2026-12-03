@@ -33,10 +33,10 @@ Reject the observation if values violate OHLC bounds, timestamps go backwards, t
 
 ## Delivery phases
 - Phase A (current): make the web signal contract directional-only (BUY/SELL); replace the old WAIT action with a non-trading ANALYZING state; add tests and document the Android bridge.
-- Phase B: add a minimal Android Studio companion shell with foreground MediaProjection consent, overlay permission flow, and lifecycle handling. Do not claim chart recognition yet.
-- Phase C: implement on-device chart-region detection and candle extraction; validate against manually labelled chart frames from the target Pocket Option app/version.
-- Phase D: connect structured observations to the website analysis engine and display live BUY/SELL in the overlay. Measure end-to-end latency and stale-data rejection.
-- Phase E: target-device testing, battery/thermal tests, permission recovery, and a paper-trading-only validation period.
+- Phase B: implemented Android Studio companion with foreground MediaProjection consent, overlay permission flow, timer OCR and lifecycle handling.
+- Phase C: experimental on-device chart-region calibration and pixel-derived M1 OHLC extraction are implemented; manual-label validation against the target Pocket Option app/version remains open.
+- Phase D: HTTPS structured OHLC bridge, server validation and floating signal display are implemented in code; Pages deployment, end-to-end live latency and stale-data verification remain open.
+- Phase E: target-device testing, battery/thermal tests, permission recovery and chronological paper-trading validation remain open.
 
 ## Release gates
 No live signal rollout until chart extraction is validated on representative Pocket Option charts for the user's symbols, themes, zoom levels, timeframes and OTC/regular markets. A 70–80% hit rate is not promised; it must be measured on a separate chronological holdout set. The overlay is advisory only.
