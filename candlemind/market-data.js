@@ -50,10 +50,12 @@ function normalizeBars(input, metadata = {}) {
 }
 
 function timeframeMilliseconds(timeframe) {
-  const match = /^(\d+)(S|M|H|D)$/.exec(timeframe);
+  const value = String(timeframe || "").toUpperCase();
+  const match = /^(?:(\d+)(S|M|H|D)|(S|M|H|D)(\d+))$/.exec(value);
   if (!match) return null;
-  const amount = Number(match[1]);
-  return amount * ({ S: 1000, M: 60000, H: 3600000, D: 86400000 })[match[2]];
+  const amount = Number(match[1] || match[4]);
+  const unit = match[2] || match[3];
+  return amount * ({ S: 1000, M: 60000, H: 3600000, D: 86400000 })[unit];
 }
 
 function reconcileSources(primary, secondary) {
