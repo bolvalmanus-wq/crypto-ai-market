@@ -10,6 +10,7 @@ CANDLEMIND AI is the next research-focused web/PWA product built on top of the e
 - `candlemind/candle-lab.js`: deterministic per-candle OHLC metrics and descriptive pattern candidates.
 - `candlemind/candle-lab.test.js`: tests for candle metrics, pattern candidate detection, invalid bars and registry status.
 - `candlemind/import.js` and `import.test.js`: browser-local CSV/JSON import, ISO/Unix-seconds/Unix-milliseconds timestamp normalization and malformed-input tests.
+- `candlemind/demo-data.js` and `demo-data.test.js`: deterministic synthetic candle generator for safe UI smoke testing; demo source is separately labelled and never presented as live market data.
 - `candlemind/signal.js` and `signal.test.js`: deterministic research-only BUY/SELL/WAIT score using EMA, RSI, MACD, Stochastic, Bollinger and candle candidates. The strength score is not a probability.
 - `candlemind/replay.js`: attaches each candle’s rule signal to its next-candle outcome and calculates separate chronological train/validation/test summaries.
 - `candlemind/lab.html` and `lab.js`: on-device import dashboard, data quality, current research signal, holdout metrics, indicator snapshot and JSON export.
