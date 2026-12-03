@@ -32,5 +32,6 @@ test("study registry distinguishes implemented studies from planned studies",()=
   assert.ok(STUDY_CATALOG.length>=35);
   assert.ok(getStudyCatalog({status:"available"}).some(x=>x.id==="rsi"));
   assert.ok(getStudyCatalog({family:"candlestick"}).some(x=>x.id==="candlestick-patterns"));
-  assert.ok(getStudyCatalog({status:"planned"}).some(x=>x.id==="macd"));
+  assert.ok(getStudyCatalog({status:"available"}).some(x=>x.id==="macd"));
+  assert.ok(getStudyCatalog({status:"planned"}).some(x=>x.id==="hma"));
 });
